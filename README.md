@@ -45,3 +45,9 @@ Repository auf GitHub hochladen und unter **Settings → Pages** den Branch `mai
 Der Fuhrpark-Datensatz in IndexedDB wird mit AES-256-GCM verschlüsselt. Der zufällige Datenschlüssel wird durch ein Masterpasswort und einen separat angezeigten Papier-Wiederherstellungscode geschützt (PBKDF2-SHA-256, 600.000 Iterationen). Der Code wird nicht als Klartext gespeichert. Bestehende localStorage-Kopien werden erst nach erfolgreicher verschlüsselter Lese-/Vergleichsprüfung entfernt.
 
 Einschränkung dieser Ausbaustufe: Biometrische WebAuthn-/Windows-Hello-Schlüsselbindung ist noch nicht implementiert. Auch der Service Worker wurde noch nicht so umgebaut, dass Hintergrund-Erinnerungen ohne Zugriff auf entschlüsselte Fahrzeugdaten funktionieren. Diese Version daher zunächst nur als Teststand verwenden und vor produktiver Nutzung auf beiden Geräten prüfen.
+
+
+## v46 – Wiederherstellung mit Papiercode
+Neue Sicherungen verwenden das Format `fuhrpark-recovery-backup` v2. Der gesamte Fuhrpark-JSON-Inhalt wird mit dem vorhandenen AES-256-GCM-Datenschlüssel verschlüsselt. Die Datei enthält ausschließlich die verschlüsselten Nutzdaten und die bereits verschlüsselten Schlüsselhüllen (`cryptoMeta`), niemals den Klartext-Wiederherstellungscode oder den Roh-Datenschlüssel. Zum Import wird der Papier-Wiederherstellungscode abgefragt, damit der ursprüngliche Datenschlüssel wiederhergestellt und die ursprünglichen Masterpasswort-/Recovery-Hüllen übernommen werden können. Dadurch bleiben nach Browserdatenverlust das ursprüngliche Masterpasswort und der ursprüngliche Papiercode gültig.
+
+Ältere verschlüsselte Sicherungen v1 (separates Sicherungspasswort) und unverschlüsselte JSON-Backups bleiben aus Kompatibilitätsgründen importierbar. Neue Exporte verlangen kein separates Sicherungspasswort mehr.
