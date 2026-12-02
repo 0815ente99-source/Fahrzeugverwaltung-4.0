@@ -1,0 +1,2033 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f6f8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fuhrpark">
+<title>Fuhrpark</title>
+<style>
+*{box-sizing:border-box}
+:root{--blue:#17324d;--bg:#f4f6f8;--card:#fff;--text:#17212b;--muted:#68747e;--line:#e5e9ed;--green:#18864b;--orange:#b56b00;--red:#b42318;color-scheme:light}
+:root[data-theme="dark"]{--blue:#172b3d;--bg:#111820;--card:#1c2732;--text:#edf2f6;--muted:#a9b6c2;--line:#35424e;--green:#55c783;--orange:#f0b54c;--red:#ff8278;color-scheme:dark}
+:root[data-theme="dark"] body{background:var(--bg);color:var(--text)}
+:root[data-theme="dark"] .card,:root[data-theme="dark"] .panel,:root[data-theme="dark"] .stat{background:var(--card);border-color:var(--line);color:var(--text);box-shadow:0 2px 8px #0004}
+:root[data-theme="dark"] button.secondary,:root[data-theme="dark"] .back{background:#2a3947;color:#e8eff5}
+:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea,:root[data-theme="dark"] .search{background:#202c37;color:var(--text);border-color:#455361}
+:root[data-theme="dark"] .nav-tabs{background:#202c37}
+:root[data-theme="dark"] .nav-tabs button{color:#d0dae3}\n:root[data-theme="dark"] .nav-tabs button.active{background:#344656;color:#fff}
+:root[data-theme="dark"] .calendar-event{background:#202c37;border-color:#3a4a58;border-left-color:#7599bb}
+:root[data-theme="dark"] .calendar-event-date{color:#b9d7f0}
+:root[data-theme="dark"] .vehicle-icon{background:#2a3947}
+:root[data-theme="dark"] .badge{background:#244b37;color:#a6edc1}
+:root[data-theme="dark"] .badge.warn{background:#4b3b20;color:#ffd68a}
+:root[data-theme="dark"] .badge.danger{background:#512b2b;color:#ffb0aa}
+:root[data-theme="dark"] .notice{background:#4b3b20;color:#ffe0a3}
+:root[data-theme="dark"] .notice.success{background:#244b37;color:#b5f1c9}
+:root[data-theme="dark"] .stat.term-green{background:#203c2e;border-color:#356c4a}
+:root[data-theme="dark"] .stat.term-yellow{background:#42351e;border-color:#7a602c}
+:root[data-theme="dark"] .stat.term-red{background:#432626;border-color:#7c4141} :root[data-theme="dark"] .stat.term-orange{background:#4b321e;border-color:#c7792c}
+:root[data-theme="dark"] .empty{color:#a9b6c2}
+:root[data-theme="dark"] .info-dot{color:#a9b6c2}
+:root[data-theme="dark"] .photo-zoom-close{background:#e8eff5;color:#172b3d}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,.card,.panel,.nav-tabs button,.tab{transition:transform .16s ease,background-color .2s ease,color .2s ease,box-shadow .2s ease,opacity .2s ease}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:active{transform:scale(.985)}
+.card:active{transform:scale(.997)}
+/* Startschutz: vor der fertigen PIN-/Datenprüfung darf keine App-Seite aufblitzen. */
+body.booting header,body.booting main,body.booting .fab{visibility:hidden}
+body.booting::before{content:"";position:fixed;inset:0;z-index:99997;background:#f4f6f8;}
+body.booting::after{content:"";position:fixed;inset:0;z-index:99998;display:block;background:#f4f6f8;}
+/* Sanfte Einblendungen für Seiten, Dialoge und alle interaktiven Schaltflächen. */
+@keyframes buttonFeedback{0%{transform:scale(1)}45%{transform:scale(.965)}100%{transform:scale(1)}}
+.button-animate{animation:buttonFeedback .24s ease-out both!important}
+/* Animationsklasse wird bei jedem Seitenwechsel per JavaScript neu gestartet. */
+@keyframes pageZoomFade{from{opacity:0;transform:scale(.975) translateY(5px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes softFade{from{opacity:.65}to{opacity:1}}
+.page-enter{animation:pageZoomFade .32s cubic-bezier(.2,.7,.2,1) both!important;transform-origin:center top;will-change:opacity,transform}
+.tab.active{animation:pageZoomFade .24s ease-out both;transform-origin:center top}
+.card,.panel{transition:transform .16s ease,box-shadow .2s ease,border-color .2s ease}
+.card:focus-within,.panel:focus-within{border-color:#dce4eb}
+#appLock{opacity:1;transition:opacity .2s ease}
+#appLock:not(.hidden){opacity:1}
+#appLock .lock-card{transform:translateY(5px) scale(.99);transition:transform .2s ease}
+#appLock:not(.hidden) .lock-card{transform:translateY(0) scale(1)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+body{min-height:100vh}
+header{position:sticky;top:0;z-index:20;background:var(--blue);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+header h1{font-size:21px;margin:0;font-weight:750}
+.sub{font-size:12px;opacity:.78;margin-top:3px}
+main{max-width:560px;margin:auto;padding:12px 12px calc(90px + env(safe-area-inset-bottom))}
+.hidden{display:none!important}
+.search{width:100%;height:48px;border:0;border-radius:14px;padding:0 15px;font-size:16px;background:#fff;box-shadow:0 1px 5px #00000010;margin-bottom:10px}
+button{border:0;border-radius:13px;min-height:46px;padding:11px 14px;background:var(--blue);color:#fff;font-size:15px;font-weight:650}
+button.secondary{background:#e7edf2;color:var(--blue)}
+button.dangerBtn{background:#f8dddd;color:var(--red)}
+button:active{transform:scale(.98)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.primaryAction{width:100%;height:50px}
+.card,.panel{background:var(--card);border:1px solid #edf0f2;border-radius:17px;padding:14px;margin:9px 0;box-shadow:0 2px 8px #00000009}
+.card{cursor:pointer}
+.vehicle-top{display:flex;align-items:center;gap:11px}
+.vehicle-icon{width:44px;height:44px;border-radius:13px;background:#e8eef3;display:grid;place-items:center;font-size:23px;flex:none}
+.title{font-size:17px;font-weight:750}
+.muted{color:var(--muted);font-size:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
+.badge{padding:5px 9px;border-radius:20px;background:#e8f4ea;color:#176b3d;font-size:11px;font-weight:700;white-space:nowrap}
+.badge.warn{background:#fff0cf;color:#8a5200}.badge.danger{background:#f9dddd;color:#a51e14}
+.empty{text-align:center;padding:30px 10px;color:#78838b}
+.section-title{font-size:14px;font-weight:750;margin:16px 3px 7px}
+.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:9px 0}.stat.full-width{grid-column:1/-1}.stat.term-green{background:#e8f4ea;border-color:#b8dfc2}.stat.term-yellow{background:#fff0cf;border-color:#f0d28a}.stat.term-red{background:#f9dddd;border-color:#e9a8a3}.stat.term-orange{background:#ffe4c2;border-color:#f3a34b}
+.stat{background:#fff;border-radius:15px;padding:12px;border:1px solid #edf0f2}
+.stat span{font-size:11px;color:var(--muted)}.stat b{display:block;font-size:18px;margin-top:4px}
+.notice{padding:11px;border-radius:13px;background:#fff0cf;margin:8px 0;font-size:12px}
+.notice.success{background:#e8f4ea}
+.back{width:100%;margin-bottom:8px;background:#e7edf2;color:var(--blue)}
+.detail-head{display:flex;align-items:center;gap:9px;margin:5px 0 12px}
+.detail-head .vehicle-icon{width:48px;height:48px}
+.detail-head-text{min-width:0;flex:1}
+.detail-head-text .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+.vehicle-title-photo{width:48px;height:48px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex-shrink:0}
+.info-dot{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--muted);font-size:16px;font-weight:700;padding:0 2px;margin-left:5px;vertical-align:middle;cursor:pointer;line-height:1}
+.vehicle-note textarea{width:100%;min-height:56px;resize:vertical}
+.quick-actions-main{width:100%;margin:10px 0 12px;min-height:48px}
+.quick-action-overlay{position:fixed;inset:0;z-index:1002;background:#0008;display:flex;align-items:center;justify-content:center;padding:18px}
+.quick-action-overlay .panel{width:100%;max-width:420px}
+.vehicle-functions-grid .vehicle-edit-action{grid-column:1 / -1;width:100%;}
+.quick-grid button{min-height:58px;text-align:left;padding:10px 12px}
+.quick-grid button span{display:block;font-size:20px;margin-bottom:2px}
+.quick-grid button small{font-size:12px}
+.nav-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:#e8edf1;border-radius:13px;padding:4px;margin:10px 0}
+.nav-tabs button{min-height:44px;padding:6px 2px;border-radius:10px;background:transparent;color:#3f4d58;font-size:11px;font-weight:750;line-height:1.15;letter-spacing:.05px}
+.nav-tabs button.active{background:#fff;color:var(--blue);box-shadow:0 1px 4px #00000012}
+.tab{display:none}.tab.active{display:block}
+#detailContent>.panel{animation:softFade .18s ease-out both}
+.item{border-top:1px solid var(--line);padding:11px 0}.item:first-child{border-top:0}
+.item-actions{display:flex;gap:6px;margin-top:7px}.item-actions button{min-height:36px;padding:7px 10px;font-size:12px}
+.cost{font-weight:750}
+input,select,textarea{width:100%;height:46px;padding:10px 12px;border:1px solid #d7dde2;border-radius:11px;font-size:15px;background:#fff;margin:4px 0 11px}
+textarea{height:auto}
+label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
+.form-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.photo-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:9px}
+.photo-wrap{position:relative}.photo{width:100%;height:145px;object-fit:cover;border-radius:11px;display:block}
+
+.photo-zoom-overlay{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:18px}
+.photo-zoom-overlay.hidden{display:none}
+.photo-zoom-overlay img{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px}
+.photo-zoom-close{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));width:46px;height:46px;min-height:46px;border-radius:50%;padding:0;background:#fff;color:#17324d;font-size:28px;line-height:1}
+
+.photo-delete{position:absolute;right:5px;top:5px;width:34px;min-height:34px;padding:0;border-radius:50%;background:#b42318}
+.file-buttons{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.doc{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
+.doc button{min-height:36px;padding:7px 9px;font-size:12px}
+.table-row{display:grid;grid-template-columns:75px 1fr 1fr;gap:6px;padding:9px 0;border-top:1px solid var(--line);font-size:12px}
+.calendar-event{display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:flex-start;padding:14px;margin:12px 0;border:1px solid #d5dee8;border-left:5px solid var(--blue);border-radius:14px;background:#f7f9fc;box-shadow:0 2px 5px rgba(20,45,70,.06)}
+.calendar-event:first-child{border-top:1px solid #d5dee8}
+.calendar-event-main{min-width:0;width:100%;flex:1;overflow-wrap:anywhere}
+.calendar-event-date{font-weight:800;color:var(--blue);font-size:14px;line-height:1.4}
+.calendar-event-title{font-weight:750;font-size:17px;line-height:1.3;margin-top:5px;color:var(--text)}
+.calendar-event-vehicle{font-size:17px;font-weight:750;line-height:1.3;margin-top:5px;color:var(--text)}
+.calendar-event-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:4px;width:100%}
+.calendar-event-actions button{min-width:0;min-height:40px;padding:8px 9px;font-size:12px;white-space:normal}
+@media(min-width:700px){.calendar-event{flex-direction:row;align-items:flex-start}.calendar-event-main{flex:1}.calendar-event-actions{width:auto;max-width:340px;grid-template-columns:repeat(2,minmax(0,1fr))}}
+.install{margin:8px 0}
+.kpi{font-size:12px;color:var(--muted);margin-top:10px}
+.status-line{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#18864b;flex:none}.dot.warn{background:#b56b00}.dot.danger{background:#b42318}.dot.unknown{background:#7b8790}
+.mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.mini-card{background:#f7f9fa;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:12px}
+.mini-card b{display:block;font-size:16px;margin-top:4px}
+.history-entry{padding:10px 0;border-top:1px solid var(--line)}
+.history-entry:first-child{border-top:0}
+.small-action{min-height:36px;padding:7px 10px;font-size:12px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:15;width:58px;height:58px;min-height:58px;border-radius:50%;font-size:25px;padding:0;box-shadow:0 5px 18px #00000030}
+@media(min-width:561px){.fab{display:none}}
+
+#appLock{position:fixed;inset:0;z-index:99999;background:#f4f6f8;display:flex;align-items:center;justify-content:center;padding:22px}
+#appLock.hidden{display:none!important}
+.lock-card{width:100%;max-width:390px;background:#fff;border-radius:22px;padding:24px;box-shadow:0 8px 35px #0002;text-align:center}
+.lock-card h2{margin:8px 0;color:#17324d}
+.lock-card p{color:#68747e;font-size:14px;line-height:1.45}
+.lock-card input{width:100%;height:52px;border:1px solid #cbd5df;border-radius:12px;padding:0 14px;font-size:22px;letter-spacing:6px;text-align:center;margin:10px 0}
+.lock-card button{width:100%;margin-top:8px}
+#lockError{color:#68747e;min-height:20px;font-size:13px}
+.unlock-track{position:relative;height:76px;border-radius:18px;background:#e9eef2;border:1px solid #d5dde4;margin:22px 0 10px;overflow:hidden;touch-action:pan-y;user-select:none}
+.unlock-track-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:750;letter-spacing:.7px;color:#81909b;pointer-events:none}
+.unlock-car{position:absolute;left:3px;top:5px;width:62px;height:64px;border-radius:14px;background:#17324d;color:white;display:grid;place-items:center;font-size:35px;box-shadow:0 3px 9px #0002;z-index:2;touch-action:none;cursor:grab;user-select:none}
+.unlock-car:active{cursor:grabbing}
+.unlock-garage{position:absolute;right:4px;top:5px;width:62px;height:64px;border-radius:13px;background:#d5e7d8;display:grid;place-items:center;font-size:35px;border:2px dashed #18864b}.lock-visual-only .unlock-track-label{display:none}.lock-visual-only{padding:18px}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.unlock-track.unlocked{background:#d5e7d8}
+
+
+.entry-form-overlay{position:fixed;inset:0;z-index:1100;background:#0009;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+.entry-form-panel{width:100%;max-width:520px;max-height:92dvh;overflow:auto;border-radius:18px;background:var(--panel, #fff);padding:18px;box-shadow:0 18px 60px #0003}
+.entry-form-panel h2{font-size:20px;margin:0 0 14px}
+.entry-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.entry-form-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.entry-form-field.full{grid-column:1/-1}
+.entry-form-field label{font-size:13px;font-weight:700;color:var(--text, #263238)}
+.entry-form-field input,.entry-form-field select,.entry-form-field textarea{box-sizing:border-box;width:100%;min-height:44px;border:1px solid var(--line, #ccd3d8);border-radius:10px;padding:10px 11px;font:inherit;background:var(--bg, #fff);color:inherit}
+.entry-form-field textarea{min-height:76px;resize:vertical}
+.entry-form-check{display:flex;align-items:center;gap:9px;min-height:44px}
+.entry-form-actions{display:flex;gap:10px;margin-top:16px}
+.entry-form-actions button{flex:1}
+@media(max-width:420px){.entry-form-grid{grid-template-columns:1fr}.entry-form-field.full{grid-column:auto}}
+
+
+/* Kalender: Termine optisch klar voneinander trennen */
+.calendar-event:has(.done), .calendar-event.done{border-left-color:#16804a;background:#f1faf4}
+.calendar-event:has(.overdue), .calendar-event.overdue{border-left-color:#c0392b;background:#fff5f4}
+</style>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+
+<style>
+/* Mobile calendar layout: visible separate cards with spacing and left accent */
+.calendar-event {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  border: 1px solid #d5dee8;
+  border-left: 5px solid var(--blue, #245b8f);
+  border-radius: 14px;
+  background: #f7f9fc;
+  box-shadow: 0 2px 5px rgba(20,45,70,.06);
+}
+.calendar-event:has(.done), .calendar-event.done { border-left-color: #16804a; background: #f1faf4; }
+.calendar-event:has(.overdue), .calendar-event.overdue { border-left-color: #c0392b; background: #fff5f4; }
+.calendar-event-main {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.calendar-event-date {
+  display: block;
+  line-height: 1.45;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: 14px;
+}
+.calendar-event-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.calendar-event-vehicle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.calendar-event-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+  margin-top: 2px;
+}
+.calendar-event-actions button {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+  min-height: 42px;
+  padding: 8px 7px;
+  font-size: 13px;
+}
+@media (min-width: 700px) {
+  .calendar-event {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 16px;
+  }
+  .calendar-event-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: auto;
+    justify-content: flex-end;
+  }
+  .calendar-event-actions button {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+</style>
+
+<style id="appointment-overview-final-v24">
+/* Terminübersicht: kompakte Karten, gleich große Namen, Kennzeichen nie anzeigen */
+#appointmentList { display:flex; flex-direction:column; gap:12px; }
+#appointmentList .calendar-event {
+  display:flex !important; flex-direction:column !important; align-items:stretch !important;
+  gap:8px !important; margin:0 !important; padding:12px !important;
+  border:1px solid var(--line,#d5dee8) !important; border-left:4px solid var(--blue,#17324d) !important;
+  border-radius:12px !important; background:var(--card,#fff) !important;
+  box-shadow:0 2px 7px rgba(20,45,70,.07) !important;
+}
+#appointmentList .calendar-event-main { min-width:0; width:100%; }
+#appointmentList .calendar-event-title,
+#appointmentList .calendar-event-vehicle {
+  display:block; margin:3px 0 0 !important; font-size:16px !important;
+  font-weight:600 !important; line-height:1.35 !important; color:var(--text,#17212b) !important;
+  overflow-wrap:anywhere;
+}
+#appointmentList .calendar-event-date { font-size:13px !important; font-weight:600 !important; line-height:1.4; color:var(--muted,#68747e) !important; }
+#appointmentList .calendar-event-actions { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:7px !important; margin-top:3px !important; width:100% !important; }
+#appointmentList .calendar-event-actions button { min-width:0; min-height:38px; padding:7px 8px; font-size:12px; white-space:normal; }
+:root[data-theme="dark"] #appointmentList .calendar-event { background:var(--card,#1c2732) !important; border-color:var(--line,#35424e) !important; border-left-color:#7599bb !important; }
+@media(min-width:700px) { #appointmentList .calendar-event { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(220px,300px) !important; column-gap:14px !important; } }
+</style>
+<style>
+
+/* v25: Terminübersicht auf Mobilgeräten klar und kompakt anordnen */
+#appointments .appointments-heading{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:0 0 16px}
+#appointments .appointments-heading-title{display:flex;align-items:center;gap:8px;min-width:0;font-size:clamp(21px,5.5vw,28px);font-weight:750;line-height:1.2}
+#appointments .appointments-heading-title .info-dot{flex:0 0 auto}
+#appointments .appointments-create{float:none!important;width:100%;min-height:48px;margin:0;padding:11px 14px;font-size:16px;border-radius:14px}
+#appointments .actions[aria-label="Termine filtern"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px!important}
+#appointments .actions[aria-label="Termine filtern"] button{width:100%;min-width:0;min-height:44px;margin:0;padding:8px 6px;border-radius:12px;font-size:15px;line-height:1.2;white-space:normal}
+#appointmentSummary{font-size:14px;line-height:1.35;margin:0 0 8px}
+#appointmentList{display:flex;flex-direction:column;gap:14px}
+#appointmentList .calendar-event{display:flex!important;flex-direction:column!important;gap:10px!important;margin:0!important;padding:13px!important;border-radius:15px!important;border:1px solid var(--line,#e5e9ed)!important;border-left:4px solid var(--blue,#17324d)!important;background:var(--card,#fff)!important;box-shadow:0 2px 7px rgba(20,45,70,.07)!important}
+#appointmentList .calendar-event-main{width:100%;min-width:0}
+#appointmentList .calendar-event-date{font-size:13px!important;font-weight:600!important;line-height:1.35;margin:0 0 5px;color:var(--muted,#68747e)!important}
+#appointmentList .calendar-event-title{font-size:16px!important;font-weight:650!important;line-height:1.3!important;margin:0 0 3px!important;overflow-wrap:anywhere}
+#appointmentList .calendar-event-vehicle{font-size:16px!important;font-weight:650!important;line-height:1.3!important;margin:0!important;overflow-wrap:anywhere}
+#appointmentList .calendar-event-main .muted{font-size:13px;line-height:1.35;margin-top:5px}
+#appointmentList .calendar-event-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;width:100%!important;margin:2px 0 0!important}
+#appointmentList .calendar-event-actions button{width:100%;min-width:0;min-height:40px;padding:8px 6px!important;margin:0!important;border-radius:11px!important;font-size:13px!important;line-height:1.2;white-space:normal}
+@media(min-width:700px){#appointments .appointments-heading{flex-direction:row;align-items:center;justify-content:space-between}#appointments .appointments-create{width:auto;min-width:220px}#appointmentList .calendar-event{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(220px,280px)!important;column-gap:14px!important}#appointmentList .calendar-event-actions{align-self:center}}
+
+</style>
+
+<style id="appointment-distance-and-border-v27">
+/* v26: deutlich sichtbare Kartenkontur und kompakte farbige Fälligkeitsanzeige */
+#appointmentList .calendar-event {
+  border: 2px solid #aab6c2 !important;
+  border-left-width: 5px !important;
+  box-shadow: 0 2px 5px rgba(20,45,70,.06) !important;
+}
+#appointmentList .calendar-event.urgency-overdue { border-left-color:#c62828 !important; }
+#appointmentList .calendar-event.urgency-today { border-left-color:#ef8c00 !important; }
+#appointmentList .calendar-event.urgency-soon { border-left-color:#d6b600 !important; }
+#appointmentList .calendar-event.urgency-later { border-left-color:#2e7d32 !important; }
+#appointmentList .calendar-event.urgency-unknown { border-left-color:#7b8794 !important; }
+#appointmentList .appointment-distance {
+  display:inline-block; margin-left:5px; padding:3px 7px; border-radius:6px;
+  font-size:11px; font-weight:750; line-height:1.25; vertical-align:middle;
+  color:#fff; background:#2e7d32; white-space:nowrap;
+}
+#appointmentList .urgency-overdue .appointment-distance { background:#c62828; }
+#appointmentList .urgency-today .appointment-distance { background:#ef8c00; color:#1f2933; }
+#appointmentList .urgency-soon .appointment-distance { background:#f2d34f; color:#29313a; }
+#appointmentList .urgency-unknown .appointment-distance { background:#7b8794; }
+:root[data-theme="dark"] #appointmentList .calendar-event { border-color:#667482 !important; }
+</style>
+
+
+<style id="darkmode-form-contrast-v31">
+/* v31: hohe Lesbarkeit aller Formulare im Darkmode, einschließlich dynamischer Dialoge */
+:root[data-theme="dark"] {
+  --text: #f4f7fa;
+  --muted: #c0ccd7;
+  --line: #526171;
+  --card: #202c38;
+  --bg: #111820;
+  color-scheme: dark;
+}
+:root[data-theme="dark"] label,
+:root[data-theme="dark"] .section-title,
+:root[data-theme="dark"] .panel label,
+:root[data-theme="dark"] .card label,
+:root[data-theme="dark"] .muted,
+:root[data-theme="dark"] .kpi,
+:root[data-theme="dark"] .status-line,
+:root[data-theme="dark"] .item,
+:root[data-theme="dark"] .doc,
+:root[data-theme="dark"] .history-entry {
+  color: #d7e0e8;
+}
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] .search,
+:root[data-theme="dark"] input[type="date"],
+:root[data-theme="dark"] input[type="time"],
+:root[data-theme="dark"] input[type="datetime-local"],
+:root[data-theme="dark"] input[type="number"],
+:root[data-theme="dark"] input[type="file"] {
+  background-color: #111b25 !important;
+  color: #f5f8fb !important;
+  border: 1px solid #718397 !important;
+  caret-color: #ffffff;
+  -webkit-text-fill-color: #f5f8fb;
+  color-scheme: dark;
+}
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder,
+:root[data-theme="dark"] .search::placeholder {
+  color: #bdc9d5 !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: #bdc9d5;
+}
+:root[data-theme="dark"] select option,
+:root[data-theme="dark"] optgroup {
+  background: #111b25 !important;
+  color: #f5f8fb !important;
+}
+:root[data-theme="dark"] input:focus,
+:root[data-theme="dark"] select:focus,
+:root[data-theme="dark"] textarea:focus,
+:root[data-theme="dark"] .search:focus {
+  outline: 2px solid #8ecbff !important;
+  outline-offset: 1px;
+  border-color: #8ecbff !important;
+}
+:root[data-theme="dark"] button.secondary,
+:root[data-theme="dark"] button.back,
+:root[data-theme="dark"] .form-actions button.secondary,
+:root[data-theme="dark"] .item-actions button.secondary {
+  background: #354656 !important;
+  color: #ffffff !important;
+  border: 1px solid #63788b !important;
+}
+:root[data-theme="dark"] button.dangerBtn {
+  background: #572d32 !important;
+  color: #ffe9eb !important;
+  border: 1px solid #b86b75 !important;
+}
+:root[data-theme="dark"] .mini-card,
+:root[data-theme="dark"] .table-row,
+:root[data-theme="dark"] .quick-action-overlay .panel {
+  background: #202c38;
+  color: #f4f7fa;
+  border-color: #526171;
+}
+:root[data-theme="dark"] .nav-tabs button { color: #d5e0e9; }
+:root[data-theme="dark"] .nav-tabs button.active { background: #405568; color: #ffffff; }
+:root[data-theme="dark"] .calendar-event,
+:root[data-theme="dark"] #appointmentList .calendar-event {
+  background: #202c38 !important;
+  color: #f4f7fa !important;
+  border-color: #526171 !important;
+}
+:root[data-theme="dark"] .calendar-event-date,
+:root[data-theme="dark"] #appointmentList .calendar-event-date { color: #d2dce5 !important; }
+:root[data-theme="dark"] .calendar-event-title,
+:root[data-theme="dark"] .calendar-event-vehicle,
+:root[data-theme="dark"] #appointmentList .calendar-event-title,
+:root[data-theme="dark"] #appointmentList .calendar-event-vehicle { color: #f4f7fa !important; }
+:root[data-theme="dark"] :disabled,
+:root[data-theme="dark"] [aria-disabled="true"] { opacity: .78; }
+</style>
+
+
+<style>
+/* v32: eindeutiger Darkmode-Kontrast für dynamische Formulare (Termine/Reifen/Tanken) */
+:root[data-theme="dark"] .entry-form-overlay .entry-form-panel {
+  background:#1c2732 !important; color:#f3f6f9 !important; border:1px solid #465767;
+}
+:root[data-theme="dark"] .entry-form-overlay .entry-form-panel h2,
+:root[data-theme="dark"] .entry-form-overlay .entry-form-panel label,
+:root[data-theme="dark"] .entry-form-overlay .entry-form-panel .entry-form-check span {
+  color:#f3f6f9 !important;
+}
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field input,
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field select,
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field textarea,
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field input[type="date"],
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field input[type="number"] {
+  background-color:#111a22 !important; color:#f3f6f9 !important; -webkit-text-fill-color:#f3f6f9;
+  border:1px solid #718395 !important; caret-color:#ffffff; color-scheme:dark;
+}
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field input::placeholder,
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field textarea::placeholder {
+  color:#b8c5d1 !important; opacity:1 !important; -webkit-text-fill-color:#b8c5d1;
+}
+:root[data-theme="dark"] .entry-form-overlay .entry-form-field select option {
+  background:#111a22 !important; color:#f3f6f9 !important;
+}
+:root[data-theme="dark"] .entry-form-overlay .entry-form-actions button.secondary {
+  background:#354656 !important; color:#ffffff !important; border:1px solid #64798b;
+}
+:root[data-theme="dark"] .entry-form-overlay .entry-form-actions button:not(.secondary) {
+  background:#356da0 !important; color:#ffffff !important;
+}
+:root[data-theme="dark"] .entry-form-overlay input:focus,
+:root[data-theme="dark"] .entry-form-overlay select:focus,
+:root[data-theme="dark"] .entry-form-overlay textarea:focus {
+  outline:2px solid #8bc5ff !important; outline-offset:1px; border-color:#8bc5ff !important;
+}
+</style>
+
+
+<style>
+/* v33: mobile-friendly live vehicle suggestions directly below search */
+.search-suggestions{margin:-5px 0 12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 5px 18px #0002;position:relative;z-index:20}
+.search-suggestions.hidden{display:none}
+.search-suggestion{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:9px 12px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--card);color:var(--text);font-size:15px;touch-action:manipulation}
+.search-suggestion:last-child{border-bottom:0}
+.search-suggestion:active,.search-suggestion:focus{background:#dceaf6;color:#17212b;outline:2px solid #6ca8dc;outline-offset:-2px}
+.search-suggestion .suggestion-copy{min-width:0;flex:1}
+.search-suggestion .suggestion-name{font-weight:700;overflow-wrap:anywhere}
+.search-suggestion .suggestion-meta{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+:root[data-theme="dark"] .search-suggestions{background:#1c2732;border-color:#536575}
+:root[data-theme="dark"] .search-suggestion{background:#1c2732;color:#f3f6f9;border-color:#354653}
+:root[data-theme="dark"] .search-suggestion .suggestion-meta{color:#c0ccd6}
+:root[data-theme="dark"] .search-suggestion:active,:root[data-theme="dark"] .search-suggestion:focus{background:#344f65;color:#fff}
+.search-suggestions-empty{padding:12px;font-size:14px;color:var(--muted)}
+</style>
+
+</head>
+<body class="booting">
+<header>
+  <h1>🚗 Fahrzeugverwaltung</h1>
+  <div class="sub">Dein Fuhrpark auf einen Blick <button id="logoutButton" class="secondary" style="float:right;min-height:30px;padding:4px 9px;font-size:12px;margin-top:-5px" onclick="logoutApp()">Abmelden</button></div>
+</header>
+
+<main>
+<section id="home">
+  <input id="search" class="search" placeholder="🔎 Fahrzeug suchen…" autocomplete="off" aria-autocomplete="list" aria-controls="searchSuggestions"><div id="searchSuggestions" class="search-suggestions hidden" role="listbox" aria-label="Fahrzeugvorschläge"></div>
+
+  <div id="dashboard"></div>
+
+  <div class="actions">
+    <button class="primaryAction" onclick="newVehicle()">＋ Fahrzeug</button>
+    <button class="secondary primaryAction" onclick="showInfoSettings()">⚙️ Info/Settings</button>
+  </div>
+
+  <div id="installArea" class="install hidden">
+    <button class="secondary" style="width:100%" onclick="installApp()">📲 Als App installieren</button>
+  </div>
+  <input id="importInput" type="file" accept=".json,application/json" class="hidden" onchange="importBackup(this)">
+
+  <div class="section-title">Meine Fahrzeuge</div>
+  <div id="vehicleList"></div>
+</section>
+
+<section id="detail" class="hidden">
+  <button class="back" onclick="showHome()">← Alle Fahrzeuge</button>
+  <div id="detailContent"></div>
+</section>
+
+<section id="appointments" class="hidden">
+  <button class="back" onclick="showHome()">← Zurück zur Übersicht</button>
+  <div class="panel">
+    <div class="appointments-heading"><div class="appointments-heading-title">📅 Alle Termine <button class="info-dot" aria-label="Information zu Terminen" onclick="showInfoText(&quot;Alle Termine&quot;,&quot;Hier siehst du offene Termine aus allen Fahrzeugen. Erledigte Termine werden in dieser Übersicht ausgeblendet, bleiben aber gespeichert.&quot;)">i</button></div><button class="primary appointments-create" onclick="createAppointmentFromOverview()">＋ Termin erstellen</button></div>
+    <div class="actions" style="margin-top:10px" aria-label="Termine filtern">
+      <button class="secondary" id="filterAll" onclick="setAppointmentFilter('all')">Alle</button>
+      <button class="secondary" id="filterOpen" onclick="setAppointmentFilter('open')">Offen</button>
+      <button class="secondary" id="filterUpcoming" onclick="setAppointmentFilter('upcoming')">Demnächst</button>
+      <button class="secondary" id="filterOverdue" onclick="setAppointmentFilter('overdue')">Überfällig</button>
+    </div>
+    <div id="appointmentSummary" class="muted"></div>
+    <div id="appointmentList"></div>
+    <div class="actions" id="notificationActionArea"><button class="secondary" id="notificationEnableButton" onclick="enableAppointmentNotifications()">🔔 Benachrichtigungen aktivieren</button></div>
+    
+  </div>
+</section>
+</main>
+
+
+
+<div id="entryFormOverlay" class="entry-form-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="entryFormTitle" onclick="if(event.target===this)closeEntryForm()">
+  <div class="entry-form-panel">
+    <h2 id="entryFormTitle">Eintrag</h2>
+    <form id="entryForm" onsubmit="submitEntryForm(event)">
+      <div id="entryFormFields" class="entry-form-grid"></div>
+      <div class="entry-form-actions">
+        <button type="button" class="secondary" onclick="closeEntryForm()">Abbrechen</button>
+        <button type="submit">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="photoZoomOverlay" class="photo-zoom-overlay hidden" onclick="closePhotoZoom(event)">
+  <button class="photo-zoom-close" type="button" onclick="closePhotoZoom()">×</button>
+  <img id="photoZoomImage" src="" alt="Vergrößertes Fahrzeugfoto">
+</div>
+
+
+<div id="vehicleActions" class="hidden quick-action-overlay" role="dialog" aria-modal="true" aria-labelledby="vehicleActionsTitle" onclick="if(event.target===this)hideVehicleActions()">
+  <div class="panel">
+    <div class="row"><h2 id="vehicleActionsTitle" style="margin:0">Fahrzeugfunktionen</h2><button class="secondary" onclick="hideVehicleActions()" aria-label="Schließen">✕</button></div>
+    <div class="actions vehicle-functions-grid" style="margin-top:12px">
+      <button onclick="hideVehicleActions();addRepair()">🔧 Service</button>
+      <button class="secondary" onclick="hideVehicleActions();addReminder()">🔔 Erinnerung</button>
+      <button class="secondary" onclick="hideVehicleActions();addKmEntry()">📈 Kilometer</button>
+      <button class="secondary" onclick="hideVehicleActions();switchTabById('tiresTab')">🛞 Reifen</button>
+      <button class="secondary" onclick="hideVehicleActions();switchTabById('fuelTab')">⛽ Tank</button>
+      <button class="secondary" onclick="hideVehicleActions();document.getElementById('galleryInput').click()">📷 Foto hinzufügen</button>
+      <button class="secondary vehicle-edit-action" onclick="hideVehicleActions();editVehicle()">✏️ Fahrzeugdaten bearbeiten</button>
+    </div>
+  </div>
+</div>
+
+<div id="costOverview" class="hidden" role="dialog" aria-modal="true" aria-labelledby="costOverviewTitle" style="position:fixed;inset:0;z-index:1000;background:#0008;overflow:auto;padding:18px">
+  <div class="panel" style="max-width:700px;margin:8vh auto;padding:18px">
+    <div class="row"><h2 id="costOverviewTitle" style="margin:0">💶 Kostenübersicht</h2><button class="secondary" onclick="hideCostOverview()" aria-label="Schließen">✕</button></div>
+    <div id="costOverviewContent"></div>
+  </div>
+</div>
+
+<div id="infoSettings" class="hidden" role="dialog" aria-modal="true" aria-labelledby="infoSettingsTitle" style="position:fixed;inset:0;z-index:1001;background:#0008;overflow:auto;padding:18px">
+  <div class="panel" style="max-width:700px;margin:8vh auto;padding:18px">
+    <div class="row"><h2 id="infoSettingsTitle" style="margin:0">⚙️ Info/Settings</h2><button class="secondary" onclick="hideInfoSettings()" aria-label="Schließen">✕</button></div>
+    <div class="panel" style="margin:14px 0 8px;padding:12px">
+      <label for="themeSelect" style="font-size:14px;color:var(--text)">🎨 Darstellung</label>
+      <select id="themeSelect" onchange="setThemePreference(this.value)" aria-label="Darstellung auswählen" style="margin-top:8px;margin-bottom:0">
+        <option value="light">Hell (Lightmode)</option>
+        <option value="dark">Dunkel (Darkmode)</option>
+        <option value="auto">Automatisch (Geräteeinstellung)</option>
+      </select>
+      <div class="muted" style="margin-top:7px">Die Auswahl wird auf diesem Gerät gespeichert.</div>
+    </div>
+    <div class="panel" style="margin:8px 0;padding:12px">
+      <div class="row" style="align-items:center">
+        <label for="swipeUnlockToggle" style="font-size:14px;color:var(--text);margin:0">🚗 Beim Öffnen per Wischen entsperren</label>
+        <input id="swipeUnlockToggle" type="checkbox" checked onchange="setSwipeUnlockPreference(this.checked)" style="width:22px;height:22px;accent-color:var(--blue)">
+      </div>
+      <div class="muted" style="margin-top:7px">Wenn ausgeschaltet, öffnet sich die App direkt ohne die Wisch-Entsperrung.</div>
+    </div>
+    <div class="actions" style="margin-top:14px">
+      <button class="secondary" onclick="hideInfoSettings();showCostOverview()">💶 Kostenübersicht</button>
+      <button class="secondary" onclick="backup()">🔐 Verschlüsseltes Backup erstellen</button>
+      <button class="secondary" onclick="chooseBackupFolder()">📁 Sicherungsordner festlegen</button>
+      <div id="backupFolderStatus" class="muted" style="margin-top:8px">Sicherungsordner: noch nicht festgelegt</div>
+      <button class="secondary" onclick="document.getElementById('importInput').click()">📥 Import</button>
+      <button class="secondary" onclick="showStorageInfo()">ℹ️ Speicherung</button>
+    </div>
+    <div class="muted" style="margin-top:10px">Fahrzeugdaten werden lokal auf diesem Gerät gespeichert. Erstelle regelmäßig eine verschlüsselte JSON-Sicherung. Bewahre das Passwort sicher auf: Es kann nicht wiederhergestellt werden.</div>
+  </div>
+</div>
+
+<div id="appLock" role="dialog" aria-modal="true" aria-label="Fuhrpark entsperren">
+  <div class="lock-card lock-visual-only">
+    <div class="unlock-track" id="unlockTrack" aria-label="Auto nach rechts in die Werkstatt schieben">
+      <div class="unlock-car" id="unlockCar" role="button" tabindex="0" aria-label="Auto in die Werkstatt fahren">🚗</div>
+      <div class="unlock-garage" id="unlockGarage" aria-hidden="true">🛠️</div>
+    </div>
+    <div id="lockError" aria-live="polite" class="visually-hidden"></div>
+  </div>
+</div>
+
+<script>
+
+// App-Sperre: PIN wird nur als SHA-256-Hash gespeichert. Dies ist eine Bedienungssperre,
+// kein Ersatz für verschlüsselte Speicherung der Browserdaten.
+const LOCK_HASH_KEY='fuhrpark_pin_hash_v1';
+const LOCK_TIMEOUT=30*60*1000;
+const LOCK_ACTIVITY_KEY='fuhrpark_last_activity_v2';
+const LOCK_LOGOUT_KEY='fuhrpark_explicit_logout_v1';
+let lastUserActivity=Date.now();
+let appIsLocked=false;
+function showLock(){
+  if(!isSwipeUnlockEnabled()){appIsLocked=false;document.getElementById('appLock')?.classList.add('hidden');return;}
+  appIsLocked=true;
+  const overlay=document.getElementById('appLock');
+  overlay.classList.remove('hidden');
+  const logout=document.getElementById('logoutButton'); if(logout) logout.classList.add('hidden');
+  document.getElementById('lockError').textContent='';
+  resetUnlockCar();
+}
+function resetUnlockCar(){const car=document.getElementById('unlockCar');const track=document.getElementById('unlockTrack');if(car){car.style.left='3px';car.style.transition='left .18s ease';}if(track)track.classList.remove('unlocked');}
+function hideLock(){
+  appIsLocked=false;
+  lastUserActivity=Date.now();
+  try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));localStorage.removeItem(LOCK_LOGOUT_KEY);}catch(_){}
+  const logout=document.getElementById('logoutButton'); if(logout) logout.classList.remove('hidden');
+  document.getElementById('appLock').classList.add('hidden');
+}
+(function setupCarUnlock(){
+  const car=document.getElementById('unlockCar'), track=document.getElementById('unlockTrack');if(!car||!track)return;
+  let dragging=false,startX=0,startLeft=3;
+  function maxLeft(){return Math.max(3,track.clientWidth-car.offsetWidth-3);}
+  function moveTo(clientX){const left=Math.max(3,Math.min(maxLeft(),startLeft+clientX-startX));car.style.transition='none';car.style.left=left+'px';return left;}
+  function finish(){if(!dragging)return;dragging=false;const left=parseFloat(car.style.left)||3;if(left>=maxLeft()*.72){car.style.transition='left .12s ease';car.style.left=maxLeft()+'px';track.classList.add('unlocked');document.getElementById('lockError').textContent='';setTimeout(hideLock,180);}else{car.style.transition='left .18s ease';car.style.left='3px';}}
+  car.addEventListener('pointerdown',e=>{if(!appIsLocked)return;dragging=true;startX=e.clientX;startLeft=parseFloat(car.style.left)||3;car.setPointerCapture?.(e.pointerId);e.preventDefault();});
+  car.addEventListener('pointermove',e=>{if(dragging){moveTo(e.clientX);e.preventDefault();}});
+  car.addEventListener('pointerup',finish);car.addEventListener('pointercancel',finish);
+  car.addEventListener('keydown',e=>{if(appIsLocked&&(e.key==='ArrowRight'||e.key==='Enter'||e.key===' ')){e.preventDefault();car.style.left=maxLeft()+'px';track.classList.add('unlocked');document.getElementById('lockError').textContent='';setTimeout(hideLock,180);}});
+})();
+function noteUserActivity(){
+  if(appIsLocked)return;
+  lastUserActivity=Date.now();
+  try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}
+}
+function logoutApp(){
+  try{localStorage.setItem(LOCK_LOGOUT_KEY,'1');localStorage.removeItem(LOCK_ACTIVITY_KEY);}catch(_){}
+  showLock(false);
+}
+['pointerdown','touchstart','keydown','input','change'].forEach(type=>{
+  document.addEventListener(type,noteUserActivity,{passive:true,capture:true});
+});
+setInterval(()=>{
+  if(isSwipeUnlockEnabled()&&!appIsLocked && Date.now()-lastUserActivity>=LOCK_TIMEOUT)showLock(false);
+},15000);
+document.addEventListener('visibilitychange',()=>{
+  if(isSwipeUnlockEnabled()&&document.visibilityState==='visible' && !appIsLocked && Date.now()-lastUserActivity>=LOCK_TIMEOUT)showLock(false);
+});
+window.addEventListener('pagehide',()=>{
+  // Letzte Aktivität bleibt über Schließen/Neustart hinweg erhalten.
+  try{if(!appIsLocked)localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}
+});
+window.addEventListener('pageshow',()=>{
+  try{
+    const t=Number(localStorage.getItem(LOCK_ACTIVITY_KEY)||0);
+    if(!isSwipeUnlockEnabled()){appIsLocked=false;document.getElementById('appLock')?.classList.add('hidden');return;}
+    if(localStorage.getItem(LOCK_HASH_KEY) && (localStorage.getItem(LOCK_LOGOUT_KEY)==='1' || !t || Date.now()-t>=LOCK_TIMEOUT)) showLock(false);
+    else if(localStorage.getItem(LOCK_HASH_KEY) && !appIsLocked){lastUserActivity=t;}
+  }catch(_){}
+});
+const storedActivity=Number(localStorage.getItem(LOCK_ACTIVITY_KEY)||0);
+const explicitlyLoggedOut=localStorage.getItem(LOCK_LOGOUT_KEY)==='1';
+if(!isSwipeUnlockEnabled()){
+  appIsLocked=false;
+  document.getElementById('appLock').classList.add('hidden');
+  document.getElementById('logoutButton')?.classList.remove('hidden');
+}else if(!explicitlyLoggedOut && storedActivity && Date.now()-storedActivity<LOCK_TIMEOUT){
+  appIsLocked=false; lastUserActivity=storedActivity;
+  document.getElementById('appLock').classList.add('hidden');
+  document.getElementById('logoutButton')?.classList.remove('hidden');
+}else{showLock();}
+
+
+const KEY="fuhrpark_mobile_v2";
+const OLD_KEY="fuhrpark_mobile_v1";
+let db={vehicles:[]};
+let current=null;
+let deferredInstallPrompt=null;
+let formOriginalKm='';
+
+const IDB_NAME='fuhrpark_datenbank_v1';
+const IDB_STORE='appdata';
+function openAppDB(){
+  return new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){reject(new Error('Dieser Browser unterstützt IndexedDB nicht.'));return;}
+    const req=indexedDB.open(IDB_NAME,1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(IDB_STORE))req.result.createObjectStore(IDB_STORE);};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Datenbank konnte nicht geöffnet werden.'));
+  });
+}
+// Lokale Fuhrpark-Datenbank: AES-256-GCM mit zufälligem Datenschlüssel.
+const CRYPTO_META_KEY='fuhrpark_crypto_meta_v1';
+let fuhrparkDataKey=null, fuhrparkCryptoMeta=null;
+function b64u(bytes){let b='';for(const x of bytes)b+=String.fromCharCode(x);return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function unb64u(v){v=String(v).replace(/-/g,'+').replace(/_/g,'/');while(v.length%4)v+='=';const b=atob(v);return Uint8Array.from(b,c=>c.charCodeAt(0));}
+async function deriveWrapKey(secret,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+async function wrapDataKey(raw,secret){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await deriveWrapKey(secret,salt),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,raw);return {salt:b64u(salt),iv:b64u(iv),ct:b64u(new Uint8Array(ct))};}
+async function unwrapDataKey(w,secret){const k=await deriveWrapKey(secret,unb64u(w.salt));return crypto.subtle.decrypt({name:'AES-GCM',iv:unb64u(w.iv)},k,unb64u(w.ct));}
+async function readRaw(key='fuhrpark'){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly'),r=tx.objectStore(IDB_STORE).get(key);r.onsuccess=()=>resolve(r.result??null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
+async function writeRaw(key,value){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(value,key);tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Speichern fehlgeschlagen'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Speichern abgebrochen'));};});}
+async function unlockEncryptedDB(){fuhrparkCryptoMeta=await readRaw(CRYPTO_META_KEY);if(!fuhrparkCryptoMeta)throw new Error('Verschlüsselungs-Metadaten fehlen.');let secret=prompt('Fuhrpark-Datenbank entsperren – Masterpasswort:');if(secret===null)throw new Error('Entsperren abgebrochen.');try{const raw=await unwrapDataKey(fuhrparkCryptoMeta.passwordWrap,secret);fuhrparkDataKey=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);return;}catch(e){}const recovery=prompt('Passwort falsch. Papier-Wiederherstellungscode eingeben:');if(recovery===null)throw new Error('Entsperren abgebrochen.');try{const raw=await unwrapDataKey(fuhrparkCryptoMeta.recoveryWrap,recovery.replace(/\s/g,''));fuhrparkDataKey=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);}catch(e){throw new Error('Masterpasswort und Wiederherstellungscode ungültig.');}}
+async function setupEncryption(){if(!isSecureContext||!crypto?.subtle)throw new Error('Verschlüsselung erfordert HTTPS und Web Crypto.');let pw=prompt('SICHERHEITSEINRICHTUNG\n\nStarkes Masterpasswort festlegen (mindestens 14 Zeichen):');if(pw===null)throw new Error('Einrichtung abgebrochen.');if(pw.length<14)throw new Error('Masterpasswort muss mindestens 14 Zeichen haben.');if(prompt('Masterpasswort erneut eingeben:')!==pw)throw new Error('Passwörter stimmen nicht überein.');const raw=crypto.getRandomValues(new Uint8Array(32)),recovery=b64u(crypto.getRandomValues(new Uint8Array(24))).toUpperCase();const passwordWrap=await wrapDataKey(raw,pw),recoveryWrap=await wrapDataKey(raw,recovery);fuhrparkDataKey=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);fuhrparkCryptoMeta={version:1,algorithm:'AES-256-GCM',kdf:'PBKDF2-SHA-256',iterations:600000,passwordWrap,recoveryWrap,createdAt:new Date().toISOString()};alert('WIEDERHERSTELLUNGSCODE – bitte ausdrucken oder exakt auf Papier notieren und sicher getrennt aufbewahren. Er wird nicht im Klartext gespeichert.\n\n'+recovery);const check=prompt('Wiederherstellungscode zur Kontrolle erneut eingeben:');if((check||'').replace(/\s/g,'').toUpperCase()!==recovery){fuhrparkDataKey=null;throw new Error('Code nicht korrekt bestätigt. Die vorhandenen Daten bleiben unverändert.');}await writeRaw(CRYPTO_META_KEY,fuhrparkCryptoMeta);}
+async function idbGet(){const v=await readRaw('fuhrpark');if(v?.__fuhrparkEncrypted){if(!fuhrparkDataKey)await unlockEncryptedDB();const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64u(v.iv)},fuhrparkDataKey,unb64u(v.ciphertext));return JSON.parse(new TextDecoder().decode(p));}return v;}
+async function idbPut(value){if(!fuhrparkDataKey)throw new Error('Datenbank nicht entsperrt.');const iv=crypto.getRandomValues(new Uint8Array(12)),p=new TextEncoder().encode(JSON.stringify(value)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},fuhrparkDataKey,p);return writeRaw('fuhrpark',{__fuhrparkEncrypted:true,version:1,iv:b64u(iv),ciphertext:b64u(new Uint8Array(ct))});}
+
+function normalizeDB(value){if(!value||!Array.isArray(value.vehicles))value={vehicles:[]};value.vehicles.forEach(v=>{if(!v.type)v.type='car';if(v.kba==null)v.kba='';if(!Array.isArray(v.repairs))v.repairs=[];if(!Array.isArray(v.photos))v.photos=[];if(!Array.isArray(v.documents))v.documents=[];if(!Array.isArray(v.reminders))v.reminders=[];if(!Array.isArray(v.kmHistory))v.kmHistory=[];if(!Array.isArray(v.fuelLogs))v.fuelLogs=[];if(!Array.isArray(v.tires))v.tires=[];if(!Array.isArray(v.history))v.history=[];if(!v.createdAt)v.createdAt=v.updatedAt||'';});return value;}
+async function load(){
+  try{
+    const stored=await idbGet();
+    let raw=null; try{raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);}catch(e){}
+    // If IndexedDB is populated, it is authoritative. If it is empty, prefer recoverable legacy data.
+    if(stored && Array.isArray(stored.vehicles) && stored.vehicles.length){db=normalizeDB(stored);requestPersistentStorage();return;}
+    if(!raw && stored){db=normalizeDB(stored);requestPersistentStorage();return;}
+    db=normalizeDB(raw?JSON.parse(raw):(stored||{vehicles:[]}));
+    await setupEncryption();
+    await idbPut(db);
+    const verify=await idbGet();
+    if(!verify || !Array.isArray(verify.vehicles) || JSON.stringify(verify)!==JSON.stringify(db))throw new Error('Verschlüsselte Übernahme konnte nicht vollständig bestätigt werden');
+    try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY);}catch(e){}
+    requestPersistentStorage();
+  }catch(e){
+    console.error(e);
+    // Bei einer verschlüsselten Datenbank niemals still mit einem leeren Fuhrpark fortfahren.
+    try{const persisted=await readRaw('fuhrpark');if(persisted && persisted.__fuhrparkEncrypted){alert('Die verschlüsselte Datenbank konnte nicht entsperrt werden. Es wurden keine Fahrzeugdaten verändert. Bitte Masterpasswort oder Papier-Wiederherstellungscode prüfen und die App erneut öffnen.');throw e;}}catch(readError){if(readError===e)throw e;}
+    try{const raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);if(raw){db=normalizeDB(JSON.parse(raw));alert('Die vorhandenen Daten konnten noch nicht verschlüsselt übernommen werden und wurden nur vorläufig geladen. Bitte nichts löschen und die Sicherung behalten.');return;}}catch(parseError){console.error(parseError);}
+    alert('Der Fuhrpark-Speicher konnte nicht geöffnet werden. Bitte nichts löschen und die JSON-Sicherung behalten.');
+  }
+}
+async function requestPersistentStorage(){try{if(navigator.storage?.persist)await navigator.storage.persist();}catch(e){console.warn('Persistenter Speicher nicht verfügbar',e);}}
+function logHistory(action,details=''){if(!current)return;current.history=current.history||[];current.history.push({date:new Date().toISOString(),action,details});if(current.history.length>1000)current.history=current.history.slice(-1000);}
+async function save(){
+  try{
+    // Jede gespeicherte Änderung am aktuell geöffneten Fahrzeug als letzte Aktivität markieren.
+    if(current && db.vehicles.some(v=>v.id===current.id)) current.updatedAt=new Date().toISOString();
+    await idbPut(db);return true;
+  }
+  catch(e){alert('Speichern fehlgeschlagen. Deine letzte JSON-Sicherung bitte unbedingt behalten. Prüfe den freien Gerätespeicher.');console.error(e);return false;}
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
+function euro(n){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(Number(n||0));}
+function vehicleType(v){return v.type==='motorcycle'?'Motorrad':'Auto';}
+function vehicleIcon(v){return v.type==='motorcycle'?'🏍️':'🚗';}
+function num(v){return Number(String(v??'').replace(',','.'))||0;}
+function maintenanceState(v){
+  const today=new Date();today.setHours(0,0,0,0);let dates=[];
+  if(v.tuv){
+    const tuvDelta=Math.floor((new Date(v.tuv+'T12:00:00').getTime()-new Date(localDateKey()+'T12:00:00').getTime())/86400000);
+    if(tuvDelta<=14)dates.push(v.tuv);
+  }
+  (v.reminders||[]).filter(r=>!r.done&&r.date&&!isBeyondTuvDisplayWindow(r,localDateKey())).forEach(r=>dates.push(r.date));
+  (v.documents||[]).filter(d=>d.expiry).forEach(d=>dates.push(d.expiry));
+  const tire=(v.tires||[]).filter(t=>t.status!=='eingelagert'&&num(t.treadDepth)>0);if(tire.some(t=>num(t.treadDepth)<1.6))return {level:'danger',label:'Reifen kritisch'};
+  const days=dates.map(x=>Math.floor((new Date(x+'T00:00:00')-today)/86400000));
+  if(days.some(d=>d<0))return {level:'danger',label:'Wartung fällig'};
+  if(days.some(d=>d<=30))return {level:'warn',label:'Bald fällig'};
+  if(dates.length)return {level:'ok',label:'Keine Fälligkeit nah'};
+  return {level:'unknown',label:'Keine Fälligkeiten'};
+}
+function status(v){
+  if(!v.tuv) return "";
+  const today=localDateKey();
+  const days=Math.floor((new Date(v.tuv+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000);
+  return days<0?'<span class="badge danger">TÜV fällig</span>':days<=14?'<span class="badge warn">TÜV bald</span>':'<span class="badge">TÜV OK</span>';
+}
+const THEME_PREFERENCE_KEY='fuhrpark-theme-preference-v1';
+const SWIPE_UNLOCK_PREFERENCE_KEY='fuhrpark-swipe-unlock-enabled-v1';
+function isSwipeUnlockEnabled(){try{return localStorage.getItem(SWIPE_UNLOCK_PREFERENCE_KEY)!=='0';}catch(e){return true;}}
+function setSwipeUnlockPreference(enabled){
+  try{localStorage.setItem(SWIPE_UNLOCK_PREFERENCE_KEY,enabled?'1':'0');}catch(e){}
+  if(!enabled&&appIsLocked)hideLock();
+}
+function getThemePreference(){try{return localStorage.getItem(THEME_PREFERENCE_KEY)||'auto';}catch(e){return 'auto';}}
+function applyThemePreference(preference){
+  const effective=preference==='auto'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):preference;
+  document.documentElement.dataset.theme=effective;
+  const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=effective==='dark'?'#172b3d':'#f4f6f8';
+  const select=document.getElementById('themeSelect');if(select&&select.value!==preference)select.value=preference;
+}
+function setThemePreference(preference){
+  if(!['light','dark','auto'].includes(preference))preference='auto';
+  try{localStorage.setItem(THEME_PREFERENCE_KEY,preference);}catch(e){}
+  applyThemePreference(preference);
+}
+if(window.matchMedia){const themeMedia=window.matchMedia('(prefers-color-scheme: dark)');themeMedia.addEventListener?.('change',()=>{if(getThemePreference()==='auto')applyThemePreference('auto');});}
+applyThemePreference(getThemePreference());
+function showInfoSettings(){document.getElementById('infoSettings').classList.remove('hidden');document.getElementById('themeSelect').value=getThemePreference();document.getElementById('swipeUnlockToggle').checked=isSwipeUnlockEnabled();updateBackupFolderStatus();}
+function hideInfoSettings(){document.getElementById('infoSettings').classList.add('hidden');}
+function showCostOverview(){
+  const modal=document.getElementById('costOverview');
+  const content=document.getElementById('costOverviewContent');
+  const vehicles=db.vehicles||[];
+  const maintenance=vehicles.reduce((sum,v)=>sum+(v.repairs||[]).reduce((a,r)=>a+num(r.cost),0)+(v.tires||[]).reduce((a,t)=>a+num(t.cost),0),0);
+  const fuel=vehicles.reduce((sum,v)=>sum+(v.fuelLogs||[]).reduce((a,r)=>a+num(r.price),0),0);
+  content.innerHTML=`<div class="mini-grid"><div class="mini-card">Wartung, Service & Reparaturen<b>${euro(maintenance)}</b></div><div class="mini-card">Tankkosten<b>${euro(fuel)}</b></div><div class="mini-card">Gesamtkosten erfasst<b>${euro(maintenance+fuel)}</b></div></div>
+  <h3>Je Fahrzeug</h3>${vehicles.length?vehicles.map(v=>{const m=(v.repairs||[]).reduce((a,r)=>a+num(r.cost),0)+(v.tires||[]).reduce((a,t)=>a+num(t.cost),0);const f=(v.fuelLogs||[]).reduce((a,r)=>a+num(r.price),0);return `<div class="item"><b>${esc(v.name||'Fahrzeug')} · ${esc(v.plate||'')}</b><div class="row"><span>Wartung, Service & Reparaturen</span><b>${euro(m)}</b></div><div class="row"><span>Tankkosten</span><b>${euro(f)}</b></div><div class="row"><span>Gesamt</span><b>${euro(m+f)}</b></div></div>`}).join(''):'<div class="empty">Noch keine Fahrzeuge vorhanden.</div>'}`;
+  modal.classList.remove('hidden');
+}
+function hideCostOverview(){document.getElementById('costOverview')?.classList.add('hidden');}
+function averageFuelConsumption(logs){
+  const list=(logs||[]).filter(x=>num(x.km)>0&&num(x.liters)>0).slice().sort((a,b)=>num(a.km)-num(b.km));
+  let previousFull=null,totalLiters=0,totalKm=0;
+  for(const item of list){
+    if(item.fullTank){
+      if(previousFull){
+        const distance=num(item.km)-num(previousFull.km);
+        const liters=list.filter(x=>num(x.km)>num(previousFull.km)&&num(x.km)<=num(item.km)).reduce((sum,x)=>sum+num(x.liters),0);
+        if(distance>0&&liters>0){totalLiters+=liters;totalKm+=distance;}
+      }
+      previousFull=item;
+    }
+  }
+  return totalKm>0?totalLiters/totalKm*100:null;
+}
+
+function renderVehicleSearchSuggestions(query,vehicles){
+  const host=document.getElementById('searchSuggestions');
+  if(!host)return;
+  if(!query.trim()) {host.classList.add('hidden');host.innerHTML='';return;}
+  const matches=vehicles.slice(0,6);
+  if(!matches.length){host.innerHTML='<div class="search-suggestions-empty">Keine passenden Fahrzeuge gefunden</div>';host.classList.remove('hidden');return;}
+  host.innerHTML=matches.map(v=>`<button type="button" class="search-suggestion" role="option" aria-label="Fahrzeug ${esc(v.name||'Fahrzeug')} öffnen" onclick="selectVehicleSuggestion('${String(v.id).replace(/'/g, '&#39;')}')"><span aria-hidden="true">${v.titlePhoto?`<img src="${v.titlePhoto}" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:7px">`:vehicleIcon(v)}</span><span class="suggestion-copy"><span class="suggestion-name">${esc(v.name||'Fahrzeug')}</span><span class="suggestion-meta">${esc([v.plate,v.model,vehicleType(v)].filter(Boolean).join(' · '))}</span></span><span aria-hidden="true">›</span></button>`).join('');
+  host.classList.remove('hidden');
+}
+function selectVehicleSuggestion(id){
+  const host=document.getElementById('searchSuggestions');
+  host?.classList.add('hidden');
+  openVehicle(id);
+}
+
+function render(){
+  const q=(document.getElementById('search')?.value||'').toLowerCase();
+  const list=document.getElementById('vehicleList');
+  const now=new Date();
+  let costs=0, upcoming=0, overdue=0, totalKm=0, maintenanceDue=0;
+  db.vehicles.forEach(v=>{
+    totalKm+=Number(v.km||0);
+    (v.repairs||[]).forEach(r=>costs+=num(r.cost));
+    (v.fuelLogs||[]).forEach(r=>costs+=num(r.price));
+    (v.tires||[]).forEach(r=>costs+=num(r.cost));
+    if(['danger','warn'].includes(maintenanceState(v).level))maintenanceDue++;
+    (v.reminders||[]).forEach(r=>{
+      if(!r.done&&!isBeyondTuvDisplayWindow(r,localDateKey())){
+        const d=new Date(r.date+"T00:00:00");
+        if(d<now) overdue++; else if((d-now)/86400000<=60) upcoming++;
+      }
+    });
+  });
+  const appointmentDates=[];db.vehicles.forEach(v=>(v.reminders||[]).filter(r=>!r.done&&r.date&&!isBeyondTuvDisplayWindow(r,localDateKey())).forEach(r=>appointmentDates.push(r.date)));const appointmentDeltas=appointmentDates.map(date=>Math.floor((new Date(date+'T12:00:00').getTime()-new Date(localDateKey()+'T12:00:00').getTime())/86400000));const appointmentClass=appointmentDeltas.some(d=>d<0)?'term-red':appointmentDeltas.some(d=>d===0)?'term-orange':appointmentDeltas.some(d=>d<=5)?'term-yellow':appointmentDeltas.length?'term-green':'';
+  document.getElementById('dashboard').innerHTML=`
+    <div class="stat-grid">
+      <div class="stat"><span>Fahrzeuge</span><b>${db.vehicles.length}</b></div>
+      <div class="stat"><span>Autos / Motorräder</span><b>${db.vehicles.filter(v=>v.type==='car').length} / ${db.vehicles.filter(v=>v.type==='motorcycle').length}</b></div>
+      <div class="stat full-width"><span>Kilometer</span><b>${totalKm?totalKm.toLocaleString('de-DE'):'–'}</b></div>
+      <div class="stat full-width ${appointmentClass}" role="button" tabindex="0" style="cursor:pointer" onclick="showAppointments()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showAppointments()}"><span>📅 Termine & Wartung prüfen</span><b>${overdue+upcoming} Termine · ${maintenanceDue} prüfen</b><div class="muted">Tippen für alle Termine</div></div>
+    </div>`;
+  // Fahrzeuge mit der neuesten Änderung stehen oben. Alte Einträge ohne Zeitstempel bleiben darunter.
+  const vs=db.vehicles.filter(v=>`${v.name} ${v.plate} ${v.model} ${v.kba||''} ${vehicleType(v)}`.toLowerCase().includes(q))
+    .slice().sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
+  renderVehicleSearchSuggestions(q,vs);
+  if(!vs.length){list.innerHTML='<div class="empty">'+(db.vehicles.length?'Keine passenden Fahrzeuge gefunden.':'Noch keine Fahrzeuge angelegt.')+'</div>';return;}
+  list.innerHTML=vs.map(v=>`<div class="card" onclick="openVehicle('${esc(v.id)}')">
+    <div class="vehicle-top">
+      <div class="vehicle-icon">${v.titlePhoto?`<img class="vehicle-title-photo" src="${v.titlePhoto}" alt="Titelbild von ${esc(v.name||'Fahrzeug')}" loading="lazy">`:vehicleIcon(v)}</div>
+      <div style="min-width:0;flex:1"><div class="title">${esc(v.name||'Fahrzeug')}</div><div class="muted">${esc(v.plate||'Kein Kennzeichen')} · ${esc(v.model||'')}</div></div>
+      ${status(v)}
+    </div>
+    <div class="row"><span class="muted">Kilometerstand</span><b>${v.km?Number(v.km).toLocaleString('de-DE')+' km':'–'}</b></div>
+    <div class="status-line"><span class="dot ${maintenanceState(v).level==='ok'?'':maintenanceState(v).level}"></span><span>${esc(maintenanceState(v).label)}</span></div>
+  </div>`).join('');
+}
+// Einheitliches kurzes Feedback für sämtliche Buttons, auch für dynamisch erzeugte.
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button,[role=button],.nav-tabs .tab');
+  if(!button || button.disabled || button.closest('#appLock') && button.id==='lockSubmit') return;
+  button.classList.remove('button-animate');
+  void button.offsetWidth;
+  button.classList.add('button-animate');
+  button.addEventListener('animationend',()=>button.classList.remove('button-animate'),{once:true});
+},true);
+
+function animatePage(id){
+  const page=document.getElementById(id); if(!page || page.classList.contains('hidden'))return;
+  page.classList.remove('page-enter');
+  // Erzwingt einen Neustart der Animation, auch wenn dieselbe Seite erneut geöffnet wird.
+  void page.offsetWidth;
+  page.classList.add('page-enter');
+  page.addEventListener('animationend',()=>page.classList.remove('page-enter'),{once:true});
+}
+
+function showHome(){
+  current=null;
+  document.getElementById('home').classList.remove('hidden');
+  document.getElementById('detail').classList.add('hidden');
+  document.getElementById('appointments')?.classList.add('hidden');
+  render();
+  animatePage('home');
+}
+function openVehicle(id){
+  document.getElementById('appointments')?.classList.add('hidden');
+  current=db.vehicles.find(v=>v.id===id);
+  if(!current){showHome();return;}
+  renderDetail();
+}
+function switchTabById(id){
+  if(!current)return;renderDetail();
+  const btn=[...document.querySelectorAll('.nav-tabs button')].find(b=>b.getAttribute('onclick')?.includes("'"+id+"'"));
+  if(btn)switchTab(btn,id);
+}
+function calculatedMonthlyKm(v){
+  const entries=(v.kmHistory||[]).filter(x=>x&&x.date&&Number.isFinite(Number(x.km))&&Number(x.km)>=0)
+    .map(x=>({date:String(x.date).slice(0,10),km:Number(x.km)}))
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  const byDate=[];
+  for(const e of entries){if(byDate.length&&byDate[byDate.length-1].date===e.date){byDate[byDate.length-1]=e;}else byDate.push(e);}
+  if(byDate.length<2)return null;
+  let totalKm=0, totalDays=0;
+  for(let i=1;i<byDate.length;i++){
+    const a=byDate[i-1],b=byDate[i];
+    const days=(new Date(b.date+'T12:00:00')-new Date(a.date+'T12:00:00'))/86400000;
+    const diff=b.km-a.km;
+    if(days>0&&diff>=0){totalKm+=diff;totalDays+=days;}
+  }
+  return totalDays>0&&totalKm>0?Math.round(totalKm/totalDays*30.4375):null;
+}
+function estimatedCurrentKm(v){
+  const base=Number(v.km||0), calculated=calculatedMonthlyKm(v);
+  const monthly=Math.max(0,Number(calculated!==null?calculated:(v.monthlyKm||0)));
+  if(calculated!==null)v.monthlyKm=String(calculated);
+  if(!monthly)return base;
+  const start=v.kmReferenceDate||localDateKey();
+  const days=Math.max(0,(new Date(localDateKey()+'T12:00:00')-new Date(start+'T12:00:00'))/86400000);
+  return Math.round(base+monthly*(days/30.4375));
+}
+function serviceDueInfo(v,r){
+  const base=Number(r.km||0), interval=Number(r.repeatKm||0), est=estimatedCurrentKm(v);
+  const dueKm=interval>0?base+interval:null;
+  const kmLeft=dueKm===null?null:dueKm-est;
+  let dueDate=null, daysLeft=null;
+  if(Number(r.repeatMonths)>0 && r.date){const d=new Date(r.date+'T12:00:00');d.setMonth(d.getMonth()+Number(r.repeatMonths));dueDate=localDateKey(d);daysLeft=Math.floor((new Date(dueDate+'T12:00:00')-new Date(localDateKey()+'T12:00:00'))/86400000);}
+  const kmAlert=kmLeft!==null&&kmLeft<=1000;
+  const dateAlert=daysLeft!==null&&daysLeft<=30;
+  return {dueKm,kmLeft,dueDate,daysLeft,kmAlert,dateAlert,estimatedKm:est};
+}
+function serviceDueBanner(v){
+  const rows=(v.repairs||[]).filter(r=>Number(r.repeatKm)>0||Number(r.repeatMonths)>0).map(r=>({r,info:serviceDueInfo(v,r)})).filter(x=>x.info.kmAlert||x.info.dateAlert);
+  if(!rows.length)return '';
+  return `<div class="panel" style="border-color:#e6a23c;background:var(--card)"><b>⚠️ Nächster Service im Blick</b>${rows.map(({r,info})=>`<div class="item"><b>${esc(r.type||'Service')}${r.note?' – '+esc(r.note):''}</b><div class="muted">${info.dueKm!==null?`Ziel: ${info.dueKm.toLocaleString('de-DE')} km · ${info.kmLeft<=0?'Kilometerintervall erreicht':info.kmLeft.toLocaleString('de-DE')+' km verbleibend'}${info.kmAlert?' · ⚠️ 1.000-km-Hinweis':''}`:''}${info.dueDate?`${info.dueKm!==null?' · ':''}Fällig am ${formatDateDE(info.dueDate)}${info.daysLeft<=30?' · Zeitraum nähert sich':''}`:''}</div></div>`).join('')}</div>`;
+}
+function shiftDateKey(dateKey,days){const d=new Date(dateKey+'T12:00:00');d.setDate(d.getDate()+days);return localDateKey(d);}
+function syncAutomaticServiceAppointments(){
+  let changed=false;
+  for(const v of (db.vehicles||[])){
+    v.repairs=v.repairs||[];v.reminders=v.reminders||[];
+    for(const r of v.repairs){
+      if(!(Number(r.repeatKm)>0||Number(r.repeatMonths)>0)||!r.date)continue;
+      if(!r.serviceReminderId){r.serviceReminderId=(crypto.randomUUID?crypto.randomUUID():'svc-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));changed=true;}
+      const info=serviceDueInfo(v,r);let reminderDate=null,reason='';
+      // Kilometer-Erinnerung wird als Termin angelegt, sobald höchstens 1.000 km verbleiben.
+      if(info.kmLeft!==null&&info.kmLeft<=1000){reminderDate=localDateKey();reason='Kilometerintervall: 1.000-km-Servicehinweis';}
+      // Zeitintervall: Termin exakt 14 Tage vor dem errechneten Fälligkeitsdatum.
+      if(info.dueDate){const dateReminder=shiftDateKey(info.dueDate,-14);if(dateReminder<=localDateKey()&&(!reminderDate||localDateKey()<reminderDate)){reminderDate=localDateKey();reason='Zeitintervall: Service in 14 Tagen fällig';}}
+      const existing=v.reminders.find(x=>x.autoServiceReminder===true&&x.sourceServiceId===r.serviceReminderId);
+      if(reminderDate){
+        const title='Service-Erinnerung: '+(r.type||'Service');
+        const note=[r.note,reason].filter(Boolean).join(' · ');
+        if(!existing){v.reminders.push({title,date:reminderDate,note,leadDays:0,done:false,autoServiceReminder:true,sourceServiceId:r.serviceReminderId});changed=true;}
+        else if(!existing.done&&(existing.date!==reminderDate||existing.title!==title||existing.note!==note)){existing.date=reminderDate;existing.title=title;existing.note=note;changed=true;}
+      }
+    }
+  }
+  return changed;
+}
+
+// TÜV ist eine Fahrzeug-Stamminformation und wird als synchronisierter Termin
+// in derselben Erinnerungs-Liste geführt, die Terminübersicht und Benachrichtigungen verwenden.
+function syncAutomaticTuvAppointments(){
+  let changed=false;
+  for(const v of (db.vehicles||[])){
+    v.reminders=v.reminders||[];
+    const generated=v.reminders.filter(r=>r&&r.autoTuvReminder===true);
+    const validDate=typeof v.tuv==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.tuv);
+    if(!validDate){
+      if(generated.length){
+        v.reminders=v.reminders.filter(r=>!(r&&r.autoTuvReminder===true));
+        changed=true;
+      }
+      continue;
+    }
+    let reminder=generated[0]||v.reminders.find(r=>
+      r&&!r.autoTuvReminder&&r.date===v.tuv&&/t[üu]v|hauptuntersuchung|\bhu\b/i.test(String(r.title||'')+' '+String(r.note||''))
+    );
+    if(!reminder){
+      reminder={title:'TÜV / Hauptuntersuchung',date:v.tuv,note:'Automatisch aus dem TÜV-Datum der Fahrzeugdaten übernommen.',leadDays:0,done:false,autoTuvReminder:true};
+      v.reminders.push(reminder);
+      changed=true;
+    }else{
+      if(reminder.autoTuvReminder!==true){reminder.autoTuvReminder=true;changed=true;}
+      if(reminder.date!==v.tuv){
+        reminder.date=v.tuv;
+        reminder.done=false;
+        changed=true;
+      }
+      if(!reminder.title){reminder.title='TÜV / Hauptuntersuchung';changed=true;}
+      if(!reminder.note){reminder.note='Automatisch aus dem TÜV-Datum der Fahrzeugdaten übernommen.';changed=true;}
+      if(reminder.leadDays==null){reminder.leadDays=0;changed=true;}
+    }
+    // Doppelte, früher automatisch erzeugte TÜV-Termine bereinigen.
+    if(generated.length>1){
+      let kept=false;
+      v.reminders=v.reminders.filter(r=>{
+        if(!r||r.autoTuvReminder!==true)return true;
+        if(!kept&&r===reminder){kept=true;return true;}
+        if(!kept){kept=true;reminder=r;return true;}
+        changed=true;return false;
+      });
+    }
+  }
+  return changed;
+}
+function firstRegistrationValue(v){
+  return v.firstRegistration||v.firstRegistrationDate||v.registrationDate||v.ez||'';
+}
+
+function renderDetail(){
+  if(!current)return;
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('detail').classList.remove('hidden');
+  animatePage('detail');
+
+  const v=current, repairs=v.repairs||[], photos=v.photos||[], docs=v.documents||[], reminders=v.reminders||[];
+  const visibleReminders=reminders.map((r,i)=>({r,i})).filter(({r})=>!isBeyondTuvDisplayWindow(r,localDateKey()));
+  const total=repairs.reduce((sum,r)=>sum+(Number(String(r.cost||0).replace(',','.'))||0),0);
+  const monthlyAverage=calculatedMonthlyKm(v)??(Number(v.monthlyKm)>0?Number(v.monthlyKm):null);
+  const estimatedKm=(v.km!==''&&v.km!=null&&Number.isFinite(Number(v.km)))?estimatedCurrentKm(v):null;
+  const firstRegistration=firstRegistrationValue(v);
+
+  document.getElementById('detailContent').innerHTML=`
+  <div class="detail-head">
+    <div class="vehicle-icon">${v.titlePhoto?`<img class="vehicle-title-photo" src="${v.titlePhoto}" alt="Titelbild">`:vehicleIcon(v)}</div>
+    <div class="detail-head-text">
+      <div class="title">${esc(v.name||'Fahrzeug')}</div>
+      <div class="muted">${esc(v.plate||'Kein Kennzeichen')} · ${esc(v.model||'')}</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <b>Fahrzeugdaten</b>
+    <div class="row"><span>Bezeichnung</span><b>${esc(v.name||'–')}</b></div>
+    <div class="row"><span>Fahrzeugtyp</span><b>${vehicleType(v)}</b></div>
+    <div class="row"><span>Kennzeichen</span><b>${esc(v.plate||'–')}</b></div>
+    <div class="row"><span>Marke / Modell</span><b>${esc(v.model||'–')}</b></div>
+    <div class="row"><span>Erstzulassung</span><b>${esc(v.year||'–')}</b></div>
+    <div class="row"><span>Leistung</span><b>${esc(v.power||'–')}</b></div>
+    <div class="row"><span>Hubraum</span><b>${v.displacement?esc(v.displacement)+(String(v.displacement).match(/\s*(cm³|ccm|l)$/i)?'':' cm³'):'–'}</b></div>
+    <div class="row"><span>Kraftstoffart</span><b>${esc(v.fuelType||'–')}</b></div>
+    <div class="row"><span>Aktueller Kilometerstand</span><b>${v.km!==''&&v.km!=null&&Number.isFinite(Number(v.km))?Number(v.km).toLocaleString('de-DE')+' km':'–'}</b></div>
+    <div class="row"><span>Durchschnittliche Monatsfahrleistung</span><b>${monthlyAverage!==null?Math.round(monthlyAverage).toLocaleString('de-DE')+' km/Monat':'Noch nicht berechenbar'}</b></div>
+    <div class="row"><span>Hochgerechneter Kilometerstand (Schätzung)</span><b>${estimatedKm!==null?estimatedKm.toLocaleString('de-DE')+' km':'–'}</b></div>
+    <div class="row"><span>TÜV bis</span><b>${v.tuv?esc(formatDateDE(v.tuv)):'–'}</b></div>
+    <div class="row"><span>KBA-Nummer</span><b>${esc(v.kba||'–')}</b></div>
+    <div class="row"><span>FIN</span><b>${esc(v.vin||'–')}</b></div>
+    <div class="row"><span>Gesamtkosten</span><b>${euro(total)}</b></div>
+  </div>
+  <div class="panel vehicle-note"><label for="vehicleNoteInput"><b>Notiz</b></label><textarea id="vehicleNoteInput" placeholder="Notiz zu diesem Fahrzeug …">${esc(v.note||'')}</textarea><button class="secondary" style="width:100%;margin-top:6px" onclick="saveVehicleNote()">Notiz speichern</button></div>
+
+  <button class="quick-actions-main" onclick="showVehicleActions()">＋ Fahrzeugfunktionen</button>
+
+  <div class="nav-tabs">
+    <button class="active" onclick="switchTab(this,'overviewTab')">Übersicht</button>
+    <button onclick="switchTab(this,'serviceTab')">Service</button>
+    <button onclick="switchTab(this,'fuelTab')">Tank</button>
+    <button onclick="switchTab(this,'tiresTab')">Reifen</button>
+    <button onclick="switchTab(this,'mediaTab')">Fotos</button>
+    <button onclick="switchTab(this,'moreTab')">Mehr</button>
+  </div>
+
+  <div id="overviewTab" class="tab active">
+    ${serviceDueBanner(v)}
+    <div class="panel"><b>🚦 Wartungsampel <button class="info-dot" aria-label="Information zur Wartungsampel" onclick="showInfoText(&quot;Wartungsampel&quot;,&quot;Berücksichtigt TÜV, offene Erinnerungen, Dokumentabläufe und erfasste Reifentiefe. Für automatische Wartungsintervalle bitte Erinnerungen anlegen.&quot;)">i</button></b><div class="status-line"><span class="dot ${maintenanceState(v).level==='ok'?'':maintenanceState(v).level}"></span><b>${esc(maintenanceState(v).label)}</b></div></div>
+    <div class="panel"><b>Erinnerungen</b>
+      ${visibleReminders.length?visibleReminders.slice().sort((a,b)=>String(a.r.date||'').localeCompare(String(b.r.date||''))).slice(0,5).map(({r,i})=>`
+        <div class="item">
+          <div class="row"><b>${esc(r.title)}</b><span>${esc(r.date)}</span></div>
+          <div class="muted">${r.done?'✓ Erledigt':'Offen'}${r.note?' · '+esc(r.note):''}${Number(r.leadDays)>0&&!r.done?' · Erinnerung '+esc(String(r.leadDays))+' Tage vorher':''}</div>
+          <div class="item-actions">
+            <button class="secondary" onclick="editReminder('${esc(current.id)}',${i})">✏️ Bearbeiten</button>
+            <button class="secondary" onclick="toggleReminder(${i})">${r.done?'↩ Offen':'✓ Erledigt'}</button>
+            <button class="secondary" onclick="deleteReminder(${i})">Löschen</button>
+          </div>
+        </div>`).join(''):'<div class="empty">Keine Erinnerungen.</div>'}
+      ${visibleReminders.length>5?`<div class="muted">Weitere Erinnerungen findest du unter „Mehr“.</div>`:''}
+    </div>
+    <div class="panel"><b>Letzte Serviceeinträge</b>
+      ${repairs.length?repairs.map((r,i)=>({r,i})).sort((a,b)=>String(b.r.date||'').localeCompare(String(a.r.date||''))).slice(0,3).map(({r,i})=>`
+        <div class="item"><div class="row"><b>${esc(r.type||'Arbeit')}</b><span class="cost">${euro(r.cost)}</span></div>
+        <div class="muted">${esc(r.date||'')} · ${r.km?Number(r.km).toLocaleString('de-DE')+' km':''}</div>
+        <div>${esc(r.note||'')}</div>${r.type==='Ölwechsel'?`<div class="muted">Öl: ${esc(r.oilAmount||'–')} l · ${esc(r.oilType||'Ölsorte n. a.')} · Ölfilter ${r.oilFilterChanged?'mitgewechselt':'nicht angegeben'}${r.oilFilter?' · '+esc(r.oilFilter):''}</div>`:''}${r.type==='Filterwechsel'?`<div class="muted">Filter: ${esc((r.filters||[]).join(', ')||'–')}${r.filterParts?' · '+esc(r.filterParts):''}</div>`:''}${Number(r.repeatKm)>0||Number(r.repeatMonths)>0?`<div class="muted">Wiederholung: ${Number(r.repeatKm)>0?Number(r.repeatKm).toLocaleString('de-DE')+' km':''}${Number(r.repeatKm)>0&&Number(r.repeatMonths)>0?' oder ':''}${Number(r.repeatMonths)>0?r.repeatMonths+' Monate':''}</div>`:''}${r.workshop?`<div class="muted">Werkstatt: ${esc(r.workshop)}</div>`:''}
+        <div class="item-actions"><button class="secondary" onclick="editRepair(${i})">✏️ Bearbeiten</button><button class="secondary" onclick="deleteRepair(${i})">Löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Einträge.</div>'}
+    </div>
+  </div>
+
+  <div id="serviceTab" class="tab">
+    ${serviceDueBanner(v)}
+    <div class="panel"><b>Service & Reparaturen</b>
+      ${repairs.length?repairs.map((r,i)=>({r,i})).sort((a,b)=>String(b.r.date||'').localeCompare(String(a.r.date||''))).map(({r,i})=>`
+      <div class="item"><div class="row"><b>${esc(r.type||'Arbeit')}</b><span class="cost">${euro(r.cost)}</span></div>
+      <div class="muted">${esc(r.date||'')} · ${r.km?Number(r.km).toLocaleString('de-DE')+' km':''}</div>
+      <div>${esc(r.note||'')}</div>${r.type==='Ölwechsel'?`<div class="muted">Öl: ${esc(r.oilAmount||'–')} l · ${esc(r.oilType||'Ölsorte n. a.')} · Ölfilter ${r.oilFilterChanged?'mitgewechselt':'nicht angegeben'}${r.oilFilter?' · '+esc(r.oilFilter):''}</div>`:''}${r.type==='Filterwechsel'?`<div class="muted">Filter: ${esc((r.filters||[]).join(', ')||'–')}${r.filterParts?' · '+esc(r.filterParts):''}</div>`:''}${Number(r.repeatKm)>0||Number(r.repeatMonths)>0?`<div class="muted">Wiederholung: ${Number(r.repeatKm)>0?Number(r.repeatKm).toLocaleString('de-DE')+' km':''}${Number(r.repeatKm)>0&&Number(r.repeatMonths)>0?' oder ':''}${Number(r.repeatMonths)>0?r.repeatMonths+' Monate':''}</div>`:''}${r.workshop?`<div class="muted">Werkstatt: ${esc(r.workshop)}</div>`:''}
+      <div class="item-actions"><button class="secondary" onclick="editRepair(${i})">✏️ Bearbeiten</button><button class="secondary" onclick="deleteRepair(${i})">🗑 Löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Einträge.</div>'}
+      <button style="width:100%;margin-top:8px" onclick="addRepair()">＋ Service / Reparatur</button>
+    </div>
+    <div class="panel"><b>Kilometerhistorie</b>${renderKmHistory(v)}
+      <button class="secondary" style="width:100%;margin-top:8px" onclick="addKmEntry()">＋ Kilometerstand</button>
+    </div>
+  </div>
+
+  <div id="fuelTab" class="tab">
+    <div class="panel"><b>⛽ Tankbuch</b><div class="muted">Tankvorgänge und Kraftstoffkosten</div>
+      <div class="mini-grid"><div class="mini-card">Gesamtkosten Kraftstoff<b>${euro((v.fuelLogs||[]).reduce((a,r)=>a+num(r.price),0))}</b></div><div class="mini-card">Liter insgesamt<b>${(v.fuelLogs||[]).reduce((a,r)=>a+num(r.liters),0).toLocaleString('de-DE',{maximumFractionDigits:2})} l</b></div><div class="mini-card">Durchschnittsverbrauch<b>${averageFuelConsumption(v.fuelLogs)==null?'Noch nicht berechenbar':averageFuelConsumption(v.fuelLogs).toLocaleString('de-DE',{maximumFractionDigits:2})+' l/100 km'}</b></div></div><div class="muted">Der Durchschnitt wird aus Tankvorgängen mit Kilometerstand und Volltank-Markierung berechnet. Dafür sind mindestens zwei Volltank-Einträge nötig.</div>
+      ${(v.fuelLogs||[]).length?(v.fuelLogs||[]).map((f,i)=>({f,i})).reverse().map(({f,i})=>`<div class="item"><div class="row"><b>${esc(f.date||'Ohne Datum')} · ${num(f.liters).toLocaleString('de-DE')} l</b><b>${euro(f.price)}</b></div><div class="muted">${f.km?Number(f.km).toLocaleString('de-DE')+' km':''}${f.pricePerLiter?' · '+euro(f.pricePerLiter)+'/l':''}${f.fullTank?' · Volltank':''}</div>${f.note?`<div>${esc(f.note)}</div>`:''}<div class="item-actions"><button class="secondary small-action" onclick="deleteFuelLog(${i})">Löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Tankvorgänge.</div>'}
+      <button style="width:100%;margin-top:8px" onclick="addFuelLog()">＋ Tankvorgang erfassen</button>
+    </div>
+  </div>
+
+  <div id="tiresTab" class="tab">
+    <div class="panel"><b>🛞 Reifenverwaltung</b><div class="muted">Reifensatz, Profiltiefe, DOT, Lagerung und Kosten dokumentieren.</div>
+      ${(v.tires||[]).length?(v.tires||[]).map((t,i)=>({t,i})).reverse().map(({t,i})=>`<div class="item"><div class="row"><b>${esc(t.season||'Reifensatz')} · ${esc(t.brand||'')}</b><span class="badge ${num(t.treadDepth)>0&&num(t.treadDepth)<1.6?'danger':num(t.treadDepth)>0&&num(t.treadDepth)<3?'warn':''}">${t.treadDepth?esc(t.treadDepth)+' mm':'Profiltiefe n. a.'}</span></div><div class="muted">${esc(t.size||'Größe n. a.')} · DOT ${esc(t.dot||'n. a.')} · ${esc(t.status||'montiert')}</div><div class="muted">${esc(t.date||'')} · ${euro(t.cost)}</div>${t.note?`<div>${esc(t.note)}</div>`:''}<div class="item-actions"><button class="secondary small-action" onclick="editTire(${i})">Bearbeiten</button><button class="secondary small-action" onclick="deleteTire(${i})">Löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Reifen erfasst.</div>'}
+      <button style="width:100%;margin-top:8px" onclick="addTire()">＋ Reifensatz erfassen</button>
+    </div>
+  </div>
+
+  <div id="mediaTab" class="tab">
+    <div class="panel"><b>Fotos</b>
+      <div class="file-buttons">
+        <button type="button" onclick="document.getElementById('cameraInput').click()">📷 Kamera</button>
+        <button type="button" class="secondary" onclick="document.getElementById('galleryInput').click()">🖼️ Galerie</button>
+      </div>
+      <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="addPhoto(this)">
+      <input id="galleryInput" type="file" accept="image/*" multiple class="hidden" onchange="addPhotos(this)">
+      <div class="photo-grid">${photos.map((p,i)=>`<div class="photo-wrap"><img class="photo" src="${p}" alt="Fahrzeugfoto" onclick="openPhotoZoom(this.src)" style="cursor:zoom-in"><button class="secondary small-action" onclick="setTitlePhoto(${i})" style="width:100%;margin-top:4px">${current.titlePhoto===p?'✓ Titelbild':'Als Titelbild'}</button><button class="photo-delete" onclick="deletePhoto(${i})">×</button></div>`).join('')}</div>
+      ${!photos.length?'<div class="empty">Noch keine Fotos.</div>':''}
+    </div>
+    <div class="panel"><b>Dokumente</b>
+      <div class="muted small">Rechnungen, Fahrzeugschein, TÜV-Berichte und Versicherungsunterlagen. Kategorie und optionales Ablaufdatum werden beim Hinzufügen abgefragt.</div>
+      <input id="docInput" type="file" multiple onchange="addDocuments(this)">
+      ${docs.length?docs.map((d,i)=>`<div class="doc"><span>📄 ${esc(d.name)}<br><span class="muted">${esc(d.category||'Dokument')} · ${formatBytes(d.size)}${d.expiry?' · gültig bis '+esc(d.expiry):''}${d.note?' · '+esc(d.note):''}</span>${d.expiry&&d.expiry<new Date().toISOString().slice(0,10)?'<br><span class="badge danger">Abgelaufen</span>':''}</span><span><button onclick="openDocument(${i})">Öffnen</button><button class="secondary" onclick="deleteDocument(${i})">×</button></span></div>`).join(''):'<div class="empty">Keine Dokumente.</div>'}
+    </div>
+  </div>
+
+  <div id="moreTab" class="tab">
+    <div class="panel"><b>📜 Fahrzeughistorie</b><div class="muted">Gespeicherte Änderungen und Ereignisse, neueste zuerst.</div>${renderHistory(v)}
+      <button class="secondary" style="width:100%;margin-top:8px" onclick="addHistoryNote()">＋ Notiz zur Historie</button></div>
+    <div class="panel"><b>📄 Berichte & Export</b><div class="muted">Berichte enthalten Fahrzeugdaten sowie Service, Reparaturen und Inspektionen. Kosten, Kilometeränderungen und Historie werden nicht exportiert. PDF wird über den Druckdialog erstellt.</div>
+      <button style="width:100%;margin-top:8px" onclick="exportVehicleCSV(current.id)">⬇️ Fahrzeugbericht als CSV</button>
+      <button class="secondary" style="width:100%;margin-top:8px" onclick="printVehicleReport(current.id)">🖨️ Fahrzeugbericht / PDF</button>
+      <button class="secondary" style="width:100%;margin-top:8px" onclick="exportAllCSV()">⬇️ Gesamten Fuhrpark als CSV</button>
+    </div>
+    <div class="panel">
+      <button class="secondary" style="width:100%;margin-bottom:8px" onclick="showStorageInfo()">💾 Speicher & Sicherung</button>
+      <button class="dangerBtn" style="width:100%" onclick="deleteVehicle()">🗑 Fahrzeug löschen</button>
+    </div>
+  </div>`;
+}
+let appointmentFilter='all';
+function localDateKey(date=new Date()){
+  return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+}
+function formatDateDE(value){
+  if(!value)return 'Ohne Datum';
+  const match=String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+  if(match)return `${match[3]}.${match[2]}.${match[1]}`;
+  const d=new Date(value);
+  if(Number.isNaN(d.getTime()))return String(value);
+  return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
+}
+async function registerBackgroundAppointmentCheck(){
+  if(!('serviceWorker' in navigator))return {ok:false,reason:'service-worker-unsupported'};
+  try{
+    const registration=await navigator.serviceWorker.ready;
+    if(!('periodicSync' in registration))return {ok:false,reason:'periodic-sync-unsupported'};
+    await registration.periodicSync.register('fuhrpark-appointment-check',{minInterval:12*60*60*1000});
+    const tags=await registration.periodicSync.getTags();
+    return {ok:tags.includes('fuhrpark-appointment-check'),reason:tags.includes('fuhrpark-appointment-check')?'registered':'not-registered'};
+  }catch(error){console.warn('Hintergrundprüfung konnte nicht registriert werden:',error);return {ok:false,reason:'registration-failed'};}
+}
+async function enableAppointmentNotifications(){
+  if(!('Notification' in window)){alert('Dieser Browser unterstützt keine Systembenachrichtigungen. Du kannst die Termine weiterhin in der App sehen.');return;}
+  try{
+    const permission=await Notification.requestPermission();
+    if(permission!=='granted'){alert('Benachrichtigungen wurden nicht erlaubt. Du kannst sie später erneut aktivieren.');return;}
+    const background=await registerBackgroundAppointmentCheck();
+    alert(background.ok
+      ? 'Benachrichtigungen sind erlaubt. Eine Hintergrundprüfung wurde angefordert. Chrome entscheidet selbst, wann sie läuft; feste Uhrzeiten oder eine tägliche Ausführung sind nicht garantiert.'
+      : 'Benachrichtigungen sind erlaubt. Dein Browser unterstützt die regelmäßige Hintergrundprüfung nicht oder hat sie abgelehnt. Termine werden weiterhin geprüft, wenn die App geöffnet ist.');
+    checkAppointmentNotifications();
+    syncNotificationButton();
+  }catch(e){console.error(e);alert('Die Benachrichtigungseinstellung konnte nicht geändert werden.');}
+}
+function syncNotificationButton(){
+  const button=document.getElementById('notificationEnableButton');
+  const area=document.getElementById('notificationActionArea');
+  if(!button)return;
+  const permission=('Notification' in window)?Notification.permission:'unsupported';
+  const granted=permission==='granted';
+  // Verstecke die gesamte Button-Zeile, nicht nur den Button.
+  if(area)area.hidden=granted;
+  button.hidden=granted;
+  button.style.display=granted?'none':'';
+  button.setAttribute('aria-hidden',granted?'true':'false');
+  if(permission==='unsupported'){
+    if(area)area.hidden=false;
+    button.hidden=false;button.style.display='';
+    button.textContent='🔔 Benachrichtigungen nicht verfügbar';button.disabled=true;return;
+  }
+  if(permission==='granted')return;
+  if(permission==='denied'){
+    button.textContent='🔔 Im Browser blockiert';button.disabled=true;
+  }else{
+    button.textContent='🔔 Benachrichtigungen aktivieren';button.disabled=false;
+  }
+}
+async function checkAppointmentNotifications(){
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const today=localDateKey();
+  for(const v of db.vehicles){
+    for(const r of (v.reminders||[])){
+      if(r.done||!r.date||!/^\d{4}-\d{2}-\d{2}$/.test(r.date))continue;
+      const due=new Date(r.date+'T00:00:00');const now=new Date(today+'T00:00:00');
+      const days=Math.round((due-now)/86400000);const lead=Math.max(0,Math.min(30,Number(r.leadDays)||0));
+      if(days<0||days>lead)continue;
+      const key='fuhrpark-notified-v2-'+v.id+'-'+r.date+'-'+(r.title||'Termin');
+      if(localStorage.getItem(key))continue;
+      const body=(v.name||'Fahrzeug')+(v.plate?' · '+v.plate:'')+' — '+(days===0?'Heute fällig':days===1?'Morgen fällig':'in '+days+' Tagen fällig')+(r.note?' · '+r.note:'');
+      try{
+        const registration=('serviceWorker' in navigator)?await navigator.serviceWorker.ready:null;
+        if(registration && registration.showNotification){await registration.showNotification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192.png',tag:key});}
+        else{new Notification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192.png'});}
+        localStorage.setItem(key,'1');
+      }catch(e){console.warn('Benachrichtigung konnte nicht angezeigt werden',e);}
+    }
+  }
+}
+function createAppointmentFromOverview(){
+  if(!db.vehicles||!db.vehicles.length){alert('Bitte lege zuerst ein Fahrzeug an.');return;}
+  const fields=[
+    {name:'vehicleId',label:'Fahrzeug',type:'select',value:db.vehicles[0].id,required:true,options:db.vehicles.map(v=>({value:v.id,label:[v.name||'Fahrzeug',v.plate||''].filter(Boolean).join(' · ')})),full:true},
+    {name:'title',label:'Termingrund',type:'text',value:'',placeholder:'z. B. TÜV, Inspektion, Ölwechsel',required:true,full:true},
+    {name:'date',label:'Datum',type:'date',value:localDateKey(),required:true},
+    {name:'leadDays',label:'Erinnerung vorher',type:'select',value:'0',options:[{value:'0',label:'Am Fälligkeitstag'},{value:'1',label:'1 Tag vorher'},{value:'3',label:'3 Tage vorher'},{value:'7',label:'7 Tage vorher'},{value:'14',label:'14 Tage vorher'},{value:'30',label:'30 Tage vorher'}]},
+    {name:'note',label:'Notiz (optional)',type:'textarea',value:'',full:true}
+  ];
+  openEntryForm('Termin erstellen',fields,async d=>{
+    if(!d.title.trim()){alert('Bitte einen Termingrund eingeben.');return;}
+    const v=db.vehicles.find(x=>x.id===d.vehicleId);if(!v){alert('Bitte ein Fahrzeug auswählen.');return;}
+    const previous=current;current=v;
+    v.reminders=v.reminders||[];
+    v.reminders.push({title:d.title.trim(),date:d.date,note:d.note||'',leadDays:Number(d.leadDays)||0,done:false});
+    logHistory('Termin/Erinnerung angelegt',`${d.title.trim()} · ${formatDateDE(d.date)}`);
+    const ok=await save();current=previous;
+    if(ok){closeEntryForm();renderAppointments();}
+  });
+}
+function showAppointments(){
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('detail').classList.add('hidden');
+  document.getElementById('appointments').classList.remove('hidden');
+  animatePage('appointments');renderAppointments();syncNotificationButton();
+}
+function setAppointmentFilter(filter){appointmentFilter=filter;renderAppointments();}
+function isTuvAppointment(reminder){
+  return !!(reminder&&(reminder.autoTuvReminder===true||/t[üu]v|hauptuntersuchung|\\bhu\\b/i.test(String(reminder.title||'')+' '+String(reminder.note||''))));
+}
+function isBeyondTuvDisplayWindow(reminder,today){
+  if(!isTuvAppointment(reminder)||!reminder.date)return false;
+  const delta=Math.round((new Date(reminder.date+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000);
+  return delta>14;
+}
+function renderAppointments(){
+  const host=document.getElementById('appointmentList'); if(!host)return;
+  const items=[];const today=localDateKey();
+  db.vehicles.forEach(v=>(v.reminders||[]).forEach((r,i)=>items.push({v,r,i})));
+  items.sort((a,b)=>String(a.r.date||'9999-99-99').localeCompare(String(b.r.date||'9999-99-99')));
+  // TÜV-Termine mit mehr als 14 Tagen Vorlauf bleiben gespeichert, werden hier aber ausgeblendet.
+  const open=items.filter(x=>!x.r.done&&!isBeyondTuvDisplayWindow(x.r,today));
+  // Erledigte Termine bleiben vollständig gespeichert, werden aber in dieser Übersicht nicht angezeigt.
+  if(appointmentFilter==='done') appointmentFilter='all';
+  const filtered=open.filter(({r})=>{
+    if(appointmentFilter==='upcoming')return !!r.date&&r.date>=today;
+    if(appointmentFilter==='overdue')return !!r.date&&r.date<today;
+    return true;
+  });
+  const counts={all:open.length,open:open.length,upcoming:open.filter(x=>x.r.date&&x.r.date>=today).length,overdue:open.filter(x=>x.r.date&&x.r.date<today).length};
+  Object.entries(counts).forEach(([key,count])=>{const b=document.getElementById(({all:'filterAll',open:'filterOpen',upcoming:'filterUpcoming',overdue:'filterOverdue'})[key]);if(b){b.textContent=({all:'Alle',open:'Offen',upcoming:'Demnächst',overdue:'Überfällig'})[key]+' ('+count+')';b.style.background=appointmentFilter===key?'var(--blue)':'#e7edf2';b.style.color=appointmentFilter===key?'#fff':'var(--blue)';}});
+  const summary=document.getElementById('appointmentSummary');if(summary)summary.textContent=`${counts.overdue} überfällig · ${counts.upcoming} demnächst`;
+  if(!filtered.length){host.innerHTML='<div class="empty">Für diesen Filter gibt es keine Termine.</div>';return;}
+  host.innerHTML=filtered.map(({v,r,i})=>{
+    const vehicle=esc(v.name||'Fahrzeug');
+    const delta=r.date?Math.round((new Date(r.date+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000):null;
+    const dateStatus=!r.date?'Ohne Datum':delta<0?'Überfällig':delta===0?'Heute':'Offen';
+    const urgencyClass=delta===null?'urgency-unknown':delta<0?'urgency-overdue':delta===0?'urgency-today':delta<=5?'urgency-soon':'urgency-later';
+    const distanceLabel=delta===null?'Kein Datum':delta<0?`${Math.abs(delta)} Tag(e) überfällig`:delta===0?'Heute fällig':delta===1?'Morgen':`in ${delta} Tagen`;
+    const lead=Number(r.leadDays)>0?`<div class="muted">Erinnerung: ${esc(String(r.leadDays))} Tag(e) vorher</div>`:'';
+    return `<div class="calendar-event ${urgencyClass}"><div class="calendar-event-main"><div class="calendar-event-date">${esc(formatDateDE(r.date))} · ${dateStatus} <span class="appointment-distance">${esc(distanceLabel)}</span></div><div class="calendar-event-title">${vehicle}</div><div class="calendar-event-vehicle">${esc(r.title||'Termin')}</div>${r.note?`<div class="muted">${esc(r.note)}</div>`:''}${lead}</div><div class="calendar-event-actions"><button class="secondary" onclick="openVehicle('${esc(v.id)}')">Fahrzeug</button><button class="secondary" onclick="editReminder('${esc(v.id)}',${i})">✏️ Bearbeiten</button>${r.date?`<button class="secondary" onclick="exportReminderToCalendar('${esc(v.id)}',${i})">Kalender</button>`:''}<button class="secondary" onclick="markAppointmentDone('${esc(v.id)}',${i})">✓ Erledigt</button></div></div>`;
+  }).join('');
+}
+async function markAppointmentDone(vehicleId,index){
+  const v=db.vehicles.find(x=>x.id===vehicleId); if(!v||!v.reminders||!v.reminders[index])return;
+  const previous=current;current=v;
+  v.reminders[index].done=!v.reminders[index].done;
+  logHistory(v.reminders[index].done?'Termin erledigt markiert':'Termin wieder geöffnet',v.reminders[index].title||'Erinnerung');
+  const ok=await save();current=previous;
+  if(ok){renderAppointments();if(previous&&previous.id===v.id)renderDetail();}
+}
+function icsEscape(value){return String(value||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');}
+function exportReminderToCalendar(vehicleId,index){
+  const v=db.vehicles.find(x=>x.id===vehicleId); const r=v&&(v.reminders||[])[index];
+  if(!v||!r){alert('Termin nicht gefunden.');return;}
+  if(!r.date||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)){alert('Dieser Termin hat kein gültiges Datum.');return;}
+  const start=r.date.replace(/-/g,''); const next=new Date(r.date+'T00:00:00'); next.setDate(next.getDate()+1);
+  const end=next.getFullYear()+String(next.getMonth()+1).padStart(2,'0')+String(next.getDate()).padStart(2,'0');
+  const details=`Fahrzeug: ${v.name||'Fahrzeug'}${v.plate?' ('+v.plate+')':''}${v.model?' - '+v.model:''}\n${r.note||''}`;
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fuhrpark//Termine//DE','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:fuhrpark-'+encodeURIComponent(v.id)+'-'+index+'@local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+start,'DTEND;VALUE=DATE:'+end,'SUMMARY:'+icsEscape(r.title||'Fahrzeugtermin'),'DESCRIPTION:'+icsEscape(details),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'})); const a=document.createElement('a'); a.href=url; a.download='termin-'+start+'.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500);
+  alert('Kalenderdatei erstellt. Öffne die .ics-Datei auf dem Smartphone und füge den Termin deinem Kalender hinzu.');
+}
+
+function showVehicleActions(){document.getElementById('vehicleActions')?.classList.remove('hidden');}
+function hideVehicleActions(){document.getElementById('vehicleActions')?.classList.add('hidden');}
+function showInfoText(title,message){alert(title+'\\n\\n'+message);}
+async function saveVehicleNote(){
+  if(!current)return;
+  current.note=document.getElementById('vehicleNoteInput')?.value||'';
+  if(await save())renderDetail();
+}
+async function setTitlePhoto(index){
+  if(!current||!current.photos||!current.photos[index])return;
+  current.titlePhoto=current.photos[index];
+  if(await save())renderDetail();
+}
+function switchTab(btn,id){
+  document.querySelectorAll('.nav-tabs button').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(id).classList.add('active');
+  const tab=document.getElementById(id);tab.style.animation='none';void tab.offsetWidth;tab.style.animation='';
+}
+function renderKmHistory(v){
+  const h=(v.kmHistory||[]).map((entry,index)=>({...entry,_index:index})).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  if(!h.length)return '<div class="empty">Noch keine Kilometerstände erfasst.</div>';
+  return h.map(x=>`<div class="table-row" style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center"><div><span>${esc(x.date||'')}</span><br><b>${Number(x.km).toLocaleString('de-DE')} km</b><div class="muted">${esc(x.note||'')}</div></div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end"><button class="secondary" onclick="editKmEntry(${x._index})">✏️ Bearbeiten</button><button class="secondary" onclick="deleteKmEntry(${x._index})">🗑</button></div></div>`).join('');
+}
+function syncCurrentKmFromHistory(){
+  const h=(current.kmHistory||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  if(h.length)current.km=String(h[0].km);
+}
+async function editKmEntry(index){
+  const entry=(current.kmHistory||[])[index];if(!entry)return;
+  const km=prompt('Kilometerstand:',String(entry.km??''));if(km===null)return;
+  const n=Number(String(km).replace(',','.'));
+  if(!Number.isFinite(n)||n<0){alert('Bitte einen gültigen Kilometerstand eingeben.');return;}
+  const date=prompt('Datum (JJJJ-MM-TT):',String(entry.date||new Date().toISOString().slice(0,10)));if(date===null||!date.trim())return;
+  const note=prompt('Notiz (optional):',String(entry.note||''));if(note===null)return;
+  const before=`${entry.km} km · ${entry.date||''}`;
+  entry.km=String(Math.round(n));entry.date=date.trim();entry.note=note;
+  syncCurrentKmFromHistory();
+  logHistory('Kilometerhistorie bearbeitet',`${before} → ${entry.km} km · ${entry.date}`);
+  if(await save())renderDetail();
+}
+async function deleteKmEntry(index){
+  const entry=(current.kmHistory||[])[index];if(!entry)return;
+  if(!confirm(`Kilometerstand vom ${entry.date||'unbekannten Datum'} (${entry.km} km) wirklich löschen?`))return;
+  current.kmHistory.splice(index,1);syncCurrentKmFromHistory();
+  logHistory('Kilometerhistorie gelöscht',`${entry.km} km · ${entry.date||''}`);
+  if(await save())renderDetail();
+}
+function newVehicle(){
+  current={id:crypto.randomUUID?crypto.randomUUID():Date.now().toString()+Math.random(),type:'car',name:'',plate:'',model:'',power:'',displacement:'',fuelType:'',year:'',firstRegistration:'',kba:'',vin:'',km:'',monthlyKm:'',kmReferenceDate:localDateKey(),tuv:'',note:'',titlePhoto:'',repairs:[],photos:[],documents:[],reminders:[],kmHistory:[],fuelLogs:[],tires:[],history:[],createdAt:new Date().toISOString()};
+  formVehicle('Neues Fahrzeug');
+}
+function editVehicle(){formVehicle('Fahrzeug bearbeiten');}
+function formVehicle(title){
+  document.getElementById('home').classList.add('hidden');document.getElementById('detail').classList.remove('hidden');animatePage('detail');
+  const v=current;formOriginalKm=String(v.km||'');
+  document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">${title}</div>
+  <label>Fahrzeugtyp</label><select id="f_type">
+    <option value="car" ${v.type==='car'?'selected':''}>🚗 Auto</option>
+    <option value="motorcycle" ${v.type==='motorcycle'?'selected':''}>🏍️ Motorrad</option>
+  </select>
+  <label>Bezeichnung</label><input id="f_name" value="${esc(v.name)}" placeholder="z.B. Fahrzeug 01">
+  <label>Kennzeichen</label><input id="f_plate" value="${esc(v.plate)}">
+  <label>Marke / Modell</label><input id="f_model" value="${esc(v.model)}">
+  <label>Leistung (PS oder kW)</label><input id="f_power" value="${esc(v.power||'')}" placeholder="z. B. 150 PS oder 110 kW">
+  <label>Hubraum (cm³)</label><input id="f_displacement" value="${esc(v.displacement||'')}" inputmode="decimal" placeholder="z. B. 1998">
+  <label>Kraftstoffart</label><select id="f_fuelType"><option value="">Bitte auswählen</option>${['Benzin','Diesel','Elektro','Hybrid','Plug-in-Hybrid','Autogas (LPG)','Erdgas (CNG)','Wasserstoff','Sonstiges'].map(x=>`<option value="${x}" ${v.fuelType===x?'selected':''}>${x}</option>`).join('')}</select>
+  <label>Erstzulassung</label><input id="f_year" value="${esc(v.year||'')}" inputmode="numeric" placeholder="z. B. 2020">
+  <label>KBA-Nummer (HSN / TSN)</label><input id="f_kba" value="${esc(v.kba||'')}" placeholder="z.B. 0603 / BQF">
+  <label>FIN / VIN</label><input id="f_vin" value="${esc(v.vin)}">
+  <label>Aktueller Kilometerstand</label><input id="f_km" value="${esc(v.km)}" inputmode="numeric">
+  <label>Durchschnittliche Monatsfahrleistung (km)</label><input id="f_monthlyKm" value="${esc(calculatedMonthlyKm(v)??v.monthlyKm??'')}" inputmode="numeric" placeholder="Wird aus Kilometerständen berechnet" ${calculatedMonthlyKm(v)!==null?'readonly':''}>
+  <div class="muted">${calculatedMonthlyKm(v)!==null?'Automatisch aus datierten Kilometerständen berechnet.':'Sobald mindestens zwei gültige Kilometerstände mit Datum vorliegen, wird dieser Wert automatisch berechnet. Bis dahin kann er manuell angegeben werden.'}</div>
+  <label>TÜV bis</label><input id="f_tuv" type="date" value="${esc(v.tuv)}">
+  <button onclick="saveVehicle()">Speichern</button> <button class="secondary" onclick="${db.vehicles.some(x=>x.id===v.id)?`openVehicle('${esc(v.id)}')`:'showHome()'}">Abbrechen</button>
+  </div>`;
+}
+async function saveVehicle(){
+  const v=current;
+  v.type=document.getElementById('f_type').value;
+  v.name=document.getElementById('f_name').value.trim();
+  v.plate=document.getElementById('f_plate').value.trim();
+  v.model=document.getElementById('f_model').value.trim();
+  v.power=document.getElementById('f_power').value.trim();
+  v.displacement=document.getElementById('f_displacement').value.trim();
+  v.fuelType=document.getElementById('f_fuelType').value;
+  v.year=document.getElementById('f_year').value.trim();
+  v.kba=document.getElementById('f_kba').value.trim();
+  v.vin=document.getElementById('f_vin').value.trim();
+  const previousKm=Number(v.km||0);
+  v.km=document.getElementById('f_km').value.trim();
+  const calculatedKm=calculatedMonthlyKm(v);
+  v.monthlyKm=String(calculatedKm!==null?calculatedKm:document.getElementById('f_monthlyKm').value.trim());
+  if(!v.kmReferenceDate || Number(v.km)!==previousKm) v.kmReferenceDate=localDateKey();
+  v.tuv=document.getElementById('f_tuv').value;
+  const existing=db.vehicles.find(x=>x.id===v.id);
+  if(existing){
+    if(formOriginalKm!==String(v.km||'')){v.kmHistory=v.kmHistory||[];v.kmHistory.push({date:new Date().toISOString().slice(0,10),km:String(v.km||''),note:'Kilometerstand in Fahrzeugdaten geändert'});logHistory('Kilometerstand geändert',`${formOriginalKm||'–'} → ${v.km||'–'} km`);}
+    else logHistory('Fahrzeugdaten geändert','Stammdaten gespeichert');
+  }else{v.createdAt=new Date().toISOString();v.history=v.history||[];v.history.push({date:v.createdAt,action:'Fahrzeug angelegt',details:'Fahrzeug wurde erstellt'});db.vehicles.push(v);}
+  syncAutomaticTuvAppointments();
+  if(await save()) openVehicle(v.id);
+}
+function addRepair(){
+  const v=current;
+  document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">Service / Reparatur</div>
+  <label>Datum</label><input id="r_date" type="date" value="${localDateKey()}">
+  <label>Kilometerstand</label><input id="r_km" inputmode="numeric" value="${esc(v.km)}">
+  <label>Art</label><select id="r_type" onchange="toggleServiceFields()"><option>Service</option><option>Ölwechsel</option><option>Filterwechsel</option><option>Inspektion</option><option>Reparatur</option><option>Reifen</option><option>TÜV</option><option>Unfall</option><option>Sonstiges</option></select>
+  <div id="oilFields" class="hidden"><label>Ölmenge (Liter)</label><input id="r_oilAmount" inputmode="decimal" placeholder="z. B. 4,5"><label>Ölsorte / Viskosität / Freigabe</label><input id="r_oilType" placeholder="z. B. 5W-30"><label class="entry-form-check"><input type="checkbox" id="r_filterOil"> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer (optional)</label><input id="r_oilFilter" placeholder="Hersteller und Teilenummer"></div>
+  <div id="filterFields" class="hidden"><label>Filter auswählen (Mehrfachauswahl möglich)</label><label class="entry-form-check"><input type="checkbox" id="r_filterAir"> Luftfilter</label><label class="entry-form-check"><input type="checkbox" id="r_filterCabin"> Innenraumfilter</label><label class="entry-form-check"><input type="checkbox" id="r_filterFuel"> Kraftstofffilter</label><label>Filter-Teilenummern / Hersteller (optional)</label><input id="r_filterParts" placeholder="z. B. Luftfilter: …"></div>
+  <label>Wiederholung nach Kilometern (optional)</label><input id="r_repeatKm" inputmode="numeric" placeholder="z. B. 15000">
+  <label>Wiederholung nach Monaten (optional)</label><select id="r_repeatMonths"><option value="0">Kein Zeitintervall</option><option value="3">3 Monate</option><option value="6">6 Monate</option><option value="12">12 Monate</option><option value="18">18 Monate</option><option value="24">24 Monate</option><option value="36">36 Monate</option></select>
+  <div class="muted">Bei einem Kilometerintervall wird 1.000 km vor dem errechneten nächsten Service ein Hinweis angezeigt. Die Schätzung nutzt die monatliche Fahrleistung aus den Fahrzeugdaten.</div>
+  <label>Was wurde gemacht?</label><textarea id="r_note" rows="4"></textarea>
+  <label>Werkstatt</label><input id="r_workshop">
+  <label>Kosten brutto (€)</label><input id="r_cost" inputmode="decimal">
+  <button onclick="saveRepair()">Speichern</button> <button class="secondary" onclick="renderDetail()">Abbrechen</button></div>`;
+  toggleServiceFields();
+}
+function toggleServiceFields(){
+  const type=document.getElementById('r_type')?.value;
+  document.getElementById('oilFields')?.classList.toggle('hidden',type!=='Ölwechsel');
+  document.getElementById('filterFields')?.classList.toggle('hidden',type!=='Filterwechsel');
+}
+async function saveRepair(){
+  const v=current;
+  v.repairs=v.repairs||[];
+  const type=document.getElementById('r_type').value;
+  const entry={date:document.getElementById('r_date').value,km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,repeatKm:document.getElementById('r_repeatKm').value,repeatMonths:document.getElementById('r_repeatMonths').value,oilAmount:type==='Ölwechsel'?document.getElementById('r_oilAmount').value:'',oilType:type==='Ölwechsel'?document.getElementById('r_oilType').value:'',oilFilter:type==='Ölwechsel'?document.getElementById('r_oilFilter').value:'',oilFilterChanged:type==='Ölwechsel'&&!!document.getElementById('r_filterOil')?.checked,filters:type==='Filterwechsel'?['Luftfilter','Innenraumfilter','Kraftstofffilter'].filter((x,i)=>document.getElementById(['r_filterAir','r_filterCabin','r_filterFuel'][i])?.checked):[],filterParts:type==='Filterwechsel'?document.getElementById('r_filterParts').value:''};
+  v.repairs.push(entry);
+  const oldKm=num(v.km);v.km=document.getElementById('r_km').value;if(num(v.km)!==oldKm)v.kmReferenceDate=entry.date||localDateKey();
+  if(num(v.km)>0&&num(v.km)!==oldKm){v.kmHistory=v.kmHistory||[];v.kmHistory.push({date:entry.date,km:String(v.km),note:'Bei Service/Reparatur erfasst'});}
+  logHistory('Service/Reparatur hinzugefügt',`${entry.type} · ${entry.date} · ${euro(entry.cost)}`);
+  syncAutomaticServiceAppointments();
+  if(await save())renderDetail();
+}
+function editRepair(index){
+  const v=current, r=(v.repairs||[])[index];
+  if(!r)return;
+  document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">Service / Reparatur bearbeiten</div>
+  <label>Datum</label><input id="r_date" type="date" value="${esc(r.date||'')}">
+  <label>Kilometerstand</label><input id="r_km" inputmode="numeric" value="${esc(r.km??v.km??'')}">
+  <label>Art</label><select id="r_type">${['Service','Ölwechsel','Filterwechsel','Inspektion','Reparatur','Reifen','TÜV','Unfall','Sonstiges'].map(x=>`<option ${r.type===x?'selected':''}>${x}</option>`).join('')}</select><label>Ölmenge (Liter)</label><input id="r_oilAmount" value="${esc(r.oilAmount||'')}"><label>Ölsorte / Viskosität</label><input id="r_oilType" value="${esc(r.oilType||'')}"><label class="entry-form-check"><input type="checkbox" id="r_oilFilterChanged" ${r.oilFilterChanged?'checked':''}> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer</label><input id="r_oilFilter" value="${esc(r.oilFilter||'')}"><label>Filterarten (Komma getrennt, ohne Ölfilter)</label><input id="r_filters" value="${esc((r.filters||[]).join(', '))}"><label>Filter-Teilenummern / Hersteller</label><input id="r_filterParts" value="${esc(r.filterParts||'')}"><label>Wiederholung nach Kilometern</label><input id="r_repeatKm" value="${esc(r.repeatKm||'')}" inputmode="numeric"><label>Wiederholung nach Monaten</label><select id="r_repeatMonths">${[0,3,6,12,18,24,36].map(n=>`<option value="${n}" ${Number(r.repeatMonths||0)===n?'selected':''}>${n===0?'Kein Zeitintervall':n+' Monate'}</option>`).join('')}</select>
+  <label>Was wurde gemacht?</label><textarea id="r_note" rows="4">${esc(r.note||'')}</textarea>
+  <label>Werkstatt</label><input id="r_workshop" value="${esc(r.workshop||'')}">
+  <label>Kosten brutto (€)</label><input id="r_cost" inputmode="decimal" value="${esc(r.cost??'')}">
+  <button onclick="updateRepair(${index})">Speichern</button> <button class="secondary" onclick="renderDetail()">Abbrechen</button></div>`;
+}
+async function updateRepair(index){
+  const v=current;
+  if(!v?.repairs?.[index])return;
+  const before=v.repairs[index];
+  const type=document.getElementById('r_type').value;
+  v.repairs[index]={...before,date:document.getElementById('r_date').value,km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,oilAmount:document.getElementById('r_oilAmount')?.value||'',oilType:document.getElementById('r_oilType')?.value||'',oilFilter:document.getElementById('r_oilFilter')?.value||'',oilFilterChanged:!!document.getElementById('r_oilFilterChanged')?.checked,filters:(document.getElementById('r_filters')?.value||'').split(',').map(x=>x.trim()).filter(x=>x&&x!=='Ölfilter'),filterParts:document.getElementById('r_filterParts')?.value||'',repeatKm:document.getElementById('r_repeatKm')?.value||'',repeatMonths:document.getElementById('r_repeatMonths')?.value||'0'};
+  v.km=document.getElementById('r_km').value;v.kmReferenceDate=localDateKey();logHistory('Service/Reparatur bearbeitet',`${before.type||'Eintrag'} · ${v.repairs[index].date}`);
+  syncAutomaticServiceAppointments();
+  if(await save())renderDetail();
+}
+async function deleteRepair(index){
+  const v=current, r=(v.repairs||[])[index];
+  if(!r)return;
+  if(!confirm('Service-/Wartungseintrag wirklich löschen?'))return;
+  v.repairs.splice(index,1);logHistory('Service/Reparatur gelöscht',`${r.type||'Eintrag'} · ${r.date||''}`);
+  if(await save())renderDetail();
+}
+function resizeImage(file,maxWidth=1000,quality=.78){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=reject;
+    reader.onload=e=>{
+      const img=new Image();
+      img.onerror=reject;
+      img.onload=()=>{
+        let w=img.width,h=img.height;
+        if(w>maxWidth){h=Math.round(h*maxWidth/w);w=maxWidth;}
+        const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+        canvas.getContext('2d').drawImage(img,0,0,w,h);
+        resolve(canvas.toDataURL('image/jpeg',quality));
+      };
+      img.src=e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+async function addPhoto(input){ await addPhotos(input,false); }
+async function addPhotos(input,multiple=true){
+  const files=Array.from(input.files||[]);
+  if(!files.length)return;
+  try{
+    for(const file of files){
+      if(!file.type.startsWith('image/'))continue;
+      const data=await resizeImage(file);
+      current.photos=current.photos||[];
+      current.photos.push(data);logHistory('Foto hinzugefügt',file.name||'Fahrzeugfoto');
+    }
+    if(await save())renderDetail();
+  }catch(e){alert("Das Foto konnte nicht geladen werden.");console.error(e);}
+  input.value='';
+}
+
+function openPhotoZoom(src){
+  const overlay=document.getElementById('photoZoomOverlay');
+  const image=document.getElementById('photoZoomImage');
+  if(!overlay||!image)return;
+  image.src=src;
+  overlay.classList.remove('hidden');
+}
+function closePhotoZoom(event){
+  if(event && event.target && event.target.id!=='photoZoomOverlay' && event.target.id!=='photoZoomImage') return;
+  const overlay=document.getElementById('photoZoomOverlay');
+  const image=document.getElementById('photoZoomImage');
+  if(overlay) overlay.classList.add('hidden');
+  if(image) image.src='';
+}
+
+async function deletePhoto(index){
+  if(!current?.photos)return;
+  current.photos.splice(index,1);logHistory('Foto gelöscht','Ein Foto wurde entfernt');if(await save())renderDetail();
+}
+async function addReminder(){
+  openEntryForm('Erinnerung / Termin hinzufügen',[
+    {name:'title',label:'Titel',type:'text',value:'',placeholder:'z. B. TÜV, Inspektion, Ölwechsel',required:true,full:true},
+    {name:'date',label:'Datum',type:'date',value:localDateKey(),required:true},
+    {name:'leadDays',label:'Erinnerung vorher',type:'select',value:'0',options:[{value:'0',label:'Am Fälligkeitstag'},{value:'1',label:'1 Tag vorher'},{value:'3',label:'3 Tage vorher'},{value:'7',label:'7 Tage vorher'},{value:'14',label:'14 Tage vorher'},{value:'30',label:'30 Tage vorher'}]},
+    {name:'note',label:'Notiz (optional)',type:'textarea',value:'',full:true}
+  ],async d=>{
+    if(!d.title.trim()){alert('Bitte einen Titel eingeben.');return;}
+    current.reminders=current.reminders||[];
+    current.reminders.push({title:d.title.trim(),date:d.date,note:d.note||'',leadDays:Number(d.leadDays)||0,done:false});
+    logHistory('Termin/Erinnerung angelegt',`${d.title.trim()} · ${d.date}`);
+    if(await save())renderDetail();
+  });
+}
+
+async function editReminder(vehicleId,index){
+  const v=db.vehicles.find(x=>x.id===vehicleId);const r=v&&(v.reminders||[])[index];if(!v||!r){alert('Termin nicht gefunden.');return;}
+  openEntryForm('Termin / Erinnerung bearbeiten',[
+    {name:'title',label:'Titel',type:'text',value:r.title||'',required:true,full:true},
+    {name:'date',label:'Datum',type:'date',value:r.date||localDateKey(),required:true},
+    {name:'leadDays',label:'Erinnerung vorher',type:'select',value:String(Number(r.leadDays)||0),options:[{value:'0',label:'Am Fälligkeitstag'},{value:'1',label:'1 Tag vorher'},{value:'3',label:'3 Tage vorher'},{value:'7',label:'7 Tage vorher'},{value:'14',label:'14 Tage vorher'},{value:'30',label:'30 Tage vorher'}]},
+    {name:'note',label:'Notiz (optional)',type:'textarea',value:r.note||'',full:true}
+  ],async d=>{
+    if(!d.title.trim()){alert('Bitte einen Titel eingeben.');return;}
+    const previous=current;current=v;
+    r.title=d.title.trim();r.date=d.date;r.note=d.note||'';r.leadDays=Number(d.leadDays)||0;
+    logHistory('Termin/Erinnerung bearbeitet',`${r.title} · ${r.date}`);
+    const ok=await save();current=previous;
+    if(ok){if(previous&&previous.id===v.id)renderDetail();else renderAppointments();}
+  });
+}
+async function toggleReminder(i){
+  current.reminders[i].done=!current.reminders[i].done;logHistory(current.reminders[i].done?'Termin erledigt markiert':'Termin wieder geöffnet',current.reminders[i].title||'Erinnerung');if(await save())renderDetail();
+}
+async function deleteReminder(i){
+  const r=current.reminders[i];current.reminders.splice(i,1);logHistory('Termin/Erinnerung gelöscht',r?.title||'Erinnerung');if(await save())renderDetail();
+}
+async function addKmEntry(){
+  const km=prompt("Aktueller Kilometerstand:",current.km||"");
+  if(km===null)return;
+  const n=Number(String(km).replace(',','.'));
+  if(!Number.isFinite(n)){alert("Bitte eine gültige Zahl eingeben.");return;}
+  const date=prompt("Datum (JJJJ-MM-TT):",new Date().toISOString().slice(0,10));
+  if(!date)return;
+  const note=prompt("Notiz (optional):","")||"";
+  current.km=String(Math.round(n));current.kmReferenceDate=date;
+  current.kmHistory=current.kmHistory||[];
+  current.kmHistory.push({date,km:current.km,note});logHistory('Kilometerstand erfasst',`${current.km} km · ${date}${note?' · '+note:''}`);
+  if(await save())renderDetail();
+}
+async function addDocuments(input){
+  const files=Array.from(input.files||[]);
+  if(!files.length)return;
+  const category=prompt('Dokumentkategorie (z. B. Fahrzeugschein, Versicherung, TÜV, Rechnung):','Sonstiges');
+  if(category===null){input.value='';return;}
+  const expiry=prompt('Ablaufdatum (JJJJ-MM-TT), falls vorhanden; sonst leer lassen:','')||'';
+  const note=prompt('Notiz zum Dokument (optional):','')||'';
+  current.documents=current.documents||[];
+  for(const file of files){
+    if(file.size>8*1024*1024){alert(`"${file.name}" ist größer als 8 MB und wurde übersprungen.`);continue;}
+    const data=await fileToDataUrl(file);
+    current.documents.push({name:file.name,type:file.type,size:file.size,data,category:category.trim()||'Sonstiges',expiry:/^\d{4}-\d{2}-\d{2}$/.test(expiry)?expiry:'',note});
+    logHistory('Dokument hinzugefügt',`${file.name} · ${category}`);
+  }
+  if(await save())renderDetail();input.value='';
+}
+function fileToDataUrl(file){
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);
+  });
+}
+function openDocument(i){
+  const d=current.documents[i];
+  if(!d)return;
+  const a=document.createElement('a');a.href=d.data;a.target='_blank';a.rel='noopener';a.click();
+}
+async function deleteDocument(i){
+  const d=current.documents[i];current.documents.splice(i,1);logHistory('Dokument gelöscht',d?.name||'Dokument');if(await save())renderDetail();
+}
+let entryFormSaveHandler = null;
+function openEntryForm(title, fields, onSave){
+  const overlay=document.getElementById('entryFormOverlay');
+  const host=document.getElementById('entryFormFields');
+  document.getElementById('entryFormTitle').textContent=title;
+  entryFormSaveHandler=onSave;
+  host.innerHTML=fields.map((f,i)=>{
+    const id='entryField_'+i;
+    if(f.type==='checkbox'){
+      return `<div class="entry-form-field full"><label class="entry-form-check"><input id="${id}" name="${esc(f.name)}" type="checkbox" ${f.value?'checked':''}> <span>${esc(f.label)}</span></label></div>`;
+    }
+    let control='';
+    if(f.type==='select'){
+      control=`<select id="${id}" name="${esc(f.name)}" ${f.required?'required':''}>${(f.options||[]).map(o=>`<option value="${esc(o.value)}" ${String(o.value)===String(f.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
+    }else if(f.type==='textarea'){
+      control=`<textarea id="${id}" name="${esc(f.name)}" placeholder="${esc(f.placeholder||'')}" ${f.required?'required':''}>${esc(f.value??'')}</textarea>`;
+    }else{
+      control=`<input id="${id}" name="${esc(f.name)}" type="${f.type||'text'}" value="${esc(f.value??'')}" placeholder="${esc(f.placeholder||'')}" ${f.required?'required':''} ${f.min!==undefined?`min="${esc(String(f.min))}"`:''} ${f.step!==undefined?`step="${esc(String(f.step))}"`:''}>`;
+    }
+    return `<div class="entry-form-field ${f.full?'full':''}"><label for="${id}">${esc(f.label)}${f.required?' *':''}</label>${control}</div>`;
+  }).join('');
+  overlay.classList.remove('hidden');
+  const first=host.querySelector('input:not([type=checkbox]),select,textarea');
+  if(first) setTimeout(()=>first.focus(),50);
+}
+function closeEntryForm(){
+  document.getElementById('entryFormOverlay')?.classList.add('hidden');
+  entryFormSaveHandler=null;
+}
+async function submitEntryForm(event){
+  event.preventDefault();
+  if(!entryFormSaveHandler)return;
+  const form=document.getElementById('entryForm');
+  if(!form.reportValidity())return;
+  const data={};
+  new FormData(form).forEach((value,key)=>data[key]=value);
+  form.querySelectorAll('input[type=checkbox]').forEach(input=>data[input.name]=input.checked);
+  const handler=entryFormSaveHandler;
+  closeEntryForm();
+  await handler(data);
+}
+async function addFuelLog(){
+  const today=new Date().toISOString().slice(0,10);
+  openEntryForm('Tankvorgang erfassen',[
+    {name:'date',label:'Tankdatum',type:'date',value:today,required:true},
+    {name:'km',label:'Kilometerstand (km)',type:'number',value:current.km||'',min:0,step:1,required:true},
+    {name:'liters',label:'Getankte Liter',type:'number',value:'',min:0.01,step:0.01,required:true},
+    {name:'price',label:'Gesamtpreis (€)',type:'number',value:'',min:0,step:0.01,required:true},
+    {name:'fullTank',label:'Tank vollständig gefüllt',type:'checkbox',value:true},
+    {name:'note',label:'Notiz (optional)',type:'textarea',value:'',full:true}
+  ],async d=>{
+    const liters=num(d.liters),price=num(d.price),km=num(d.km);
+    if(liters<=0||price<0||km<0){alert('Bitte gültige Liter-, Preis- und Kilometerwerte eingeben.');return;}
+    const pricePerLiter=(price/liters).toFixed(3);
+    current.fuelLogs=current.fuelLogs||[];
+    current.fuelLogs.push({date:d.date,km:String(d.km),liters:String(d.liters),price:String(d.price),pricePerLiter,fullTank:!!d.fullTank,note:d.note||''});
+    if(km>num(current.km)){current.km=String(Math.round(km));current.kmHistory=current.kmHistory||[];current.kmHistory.push({date:d.date,km:current.km,note:'Tankbuch'});}
+    logHistory('Tankvorgang erfasst',`${d.liters} l · ${euro(d.price)} · ${d.date}`);
+    if(await save())renderDetail();
+  });
+}
+
+async function deleteFuelLog(i){const f=current?.fuelLogs?.[i];if(!f||!confirm('Tankvorgang löschen?'))return;current.fuelLogs.splice(i,1);logHistory('Tankvorgang gelöscht',`${f.date||''} · ${f.liters||''} l`);if(await save())renderDetail();}
+async function addTire(){
+  const today=new Date().toISOString().slice(0,10);
+  openEntryForm('Reifensatz hinzufügen',[
+    {name:'season',label:'Reifensatz',type:'select',value:'Sommer',options:[{value:'Sommer',label:'Sommerreifen'},{value:'Winter',label:'Winterreifen'},{value:'Ganzjahr',label:'Ganzjahresreifen'}],required:true},
+    {name:'status',label:'Status',type:'select',value:'montiert',options:[{value:'montiert',label:'Montiert'},{value:'eingelagert',label:'Eingelagert'}],required:true},
+    {name:'brand',label:'Hersteller / Modell',value:''},
+    {name:'size',label:'Reifengröße',value:'',placeholder:'z. B. 205/55 R16'},
+    {name:'dot',label:'DOT-Nummer (optional)',value:''},
+    {name:'treadDepth',label:'Profiltiefe (mm)',type:'number',value:'',min:0,step:0.1},
+    {name:'date',label:'Datum',type:'date',value:today,required:true},
+    {name:'note',label:'Lagerort / Notiz',type:'textarea',value:'',full:true}
+  ],async d=>{
+    current.tires=current.tires||[];
+    current.tires.push({season:d.season,brand:d.brand||'',size:d.size||'',dot:d.dot||'',treadDepth:d.treadDepth||'',status:d.status,date:d.date,cost:'0',note:d.note||''});
+    logHistory('Reifensatz erfasst',`${d.season} · ${d.size||'ohne Größenangabe'} · ${d.status}`);
+    if(await save())renderDetail();
+  });
+}
+async function editTire(i){
+  const t=current?.tires?.[i];if(!t)return;
+  openEntryForm('Reifensatz bearbeiten',[
+    {name:'season',label:'Reifensatz',type:'select',value:t.season||'Sommer',options:[{value:'Sommer',label:'Sommerreifen'},{value:'Winter',label:'Winterreifen'},{value:'Ganzjahr',label:'Ganzjahresreifen'}],required:true},
+    {name:'status',label:'Status',type:'select',value:t.status||'montiert',options:[{value:'montiert',label:'Montiert'},{value:'eingelagert',label:'Eingelagert'}],required:true},
+    {name:'brand',label:'Hersteller / Modell',value:t.brand||''},
+    {name:'size',label:'Reifengröße',value:t.size||''},
+    {name:'dot',label:'DOT-Nummer',value:t.dot||''},
+    {name:'treadDepth',label:'Profiltiefe (mm)',type:'number',value:t.treadDepth||'',min:0,step:0.1},
+    {name:'date',label:'Datum',type:'date',value:t.date||'',required:true},
+    {name:'cost',label:'Kosten (€)',type:'number',value:t.cost||'0',min:0,step:0.01,required:true},
+    {name:'note',label:'Lagerort / Notiz',type:'textarea',value:t.note||'',full:true}
+  ],async d=>{
+    Object.assign(t,{season:d.season,brand:d.brand||'',size:d.size||'',dot:d.dot||'',treadDepth:d.treadDepth||'',status:d.status,date:d.date,cost:d.cost||'0',note:d.note||''});
+    logHistory('Reifensatz geändert',`${d.season} · ${d.size||''} · ${d.status}`);
+    if(await save())renderDetail();
+  });
+}
+
+async function deleteTire(i){const t=current?.tires?.[i];if(!t||!confirm('Reifensatz löschen?'))return;current.tires.splice(i,1);logHistory('Reifensatz gelöscht',`${t.season||''} · ${t.size||''}`);if(await save())renderDetail();}
+function renderHistory(v){const h=(v.history||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,100);if(!h.length)return '<div class="empty">Noch keine Historieneinträge. Neue Änderungen werden künftig protokolliert.</div>';return h.map(x=>`<div class="history-entry"><b>${esc(x.action||'Änderung')}</b><div class="muted">${esc((x.date||'').replace('T',' ').slice(0,16))}</div>${x.details?`<div>${esc(x.details)}</div>`:''}</div>`).join('');}
+async function addHistoryNote(){const note=prompt('Notiz für die Fahrzeughistorie:','');if(!note)return;logHistory('Notiz',note);if(await save())renderDetail();}
+function csvCell(value){const s=String(value??'');return '"'+s.replace(/"/g,'""')+'"';}
+function downloadText(filename,text,mime){const blob=new Blob(['\ufeff',text],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+function vehicleReportRows(v){
+  const rows=[['Bereich','Datum','Fahrzeug','Kennzeichen','Details','Kilometer','Zusatz']];
+  const name=v.name||'Fahrzeug';
+  rows.push(['Fahrzeugdaten','',name,v.plate||'',`${vehicleType(v)} · ${v.model||''} · KBA ${v.kba||''} · FIN ${v.vin||''}`,v.km||'',`Erstzulassung ${v.year||''}; TÜV ${v.tuv||''}`]);
+  // Serviceeinträge (inkl. Inspektionen) nach tatsächlichem Servicedatum sortieren.
+  (v.repairs||[]).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).forEach(r=>{
+    rows.push([r.type||'Service/Reparatur',r.date||'',name,v.plate||'',`${r.note||''}${r.workshop?' · Werkstatt: '+r.workshop:''}`,r.km||'','']);
+  });
+  return rows;
+}
+function exportVehicleCSV(id){const v=db.vehicles.find(x=>x.id===id);if(!v)return;downloadText(`fuhrpark-${(v.plate||v.name||'fahrzeug').replace(/[^a-z0-9_-]/gi,'_')}.csv`,vehicleReportRows(v).map(row=>row.map(csvCell).join(';')).join('\r\n'),'text/csv;charset=utf-8');}
+function exportAllCSV(){const rows=[['Bereich','Datum','Fahrzeug','Kennzeichen','Details','Kilometer','Zusatz']];db.vehicles.forEach(v=>rows.push(...vehicleReportRows(v).slice(1)));downloadText('fuhrpark-gesamtbericht.csv',rows.map(row=>row.map(csvCell).join(';')).join('\r\n'),'text/csv;charset=utf-8');}
+function printVehicleReport(id){const v=db.vehicles.find(x=>x.id===id);if(!v)return;const rows=vehicleReportRows(v);const win=window.open('','_blank');if(!win){alert('Der Bericht wurde vom Browser blockiert. Erlaube bitte Pop-ups für die Fuhrpark-App und versuche es erneut.');return;}const body=rows.map((r,i)=>'<tr>'+r.map(c=>i===0?'<th>'+esc(c)+'</th>':'<td>'+esc(c)+'</td>').join('')+'</tr>').join('');win.document.open();win.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Fuhrparkbericht</title><style>body{font:12px Arial,sans-serif;padding:20px;color:#17212b}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:10px}td,th{border:1px solid #bbb;padding:5px;text-align:left;vertical-align:top}th{background:#e8edf3}@media print{button{display:none}}
+/* Titelbilder auf der Startseite und im Fahrzeugkopf einheitlich darstellen */
+.vehicle-icon .vehicle-title-photo{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;border-radius:10px;}
+.vehicle-top .vehicle-icon{width:64px;height:56px;flex:0 0 64px;overflow:hidden;border-radius:10px;}
+
+.calendar-event-title,.calendar-event-vehicle{font-size:1rem;font-weight:600;line-height:1.4;color:var(--text,#1f2937);margin-top:5px}
+.calendar-event-date{font-size:.9rem;font-weight:600}
+.calendar-event-vehicle{font-weight:600}
+</style></head><body><h1>Fahrzeugbericht: ${esc(v.name||'Fahrzeug')}</h1><p>${esc(v.plate||'')} · ${esc(v.model||'')} · erstellt am ${new Date().toLocaleDateString('de-DE')}</p><button onclick="window.print()">Drucken / als PDF speichern</button><table>${body}</table><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);win.document.close();}
+
+function formatBytes(n){
+  if(n<1024)return n+' B';
+  if(n<1024*1024)return Math.round(n/1024)+' KB';
+  return (n/1024/1024).toFixed(1)+' MB';
+}
+async function showStorageInfo(){
+  let quotaText='';
+  try{if(navigator.storage?.estimate){const e=await navigator.storage.estimate();quotaText=`\n\nGeschätzte Browsernutzung: ${formatBytes(e.usage||0)} von ${formatBytes(e.quota||0)}.`;}}catch(e){}
+  let persistentText='';
+  try{if(navigator.storage?.persisted)persistentText='\nDauerhafter Browser-Speicher: '+((await navigator.storage.persisted())?'erteilt':'nicht bestätigt');}catch(e){}
+  alert("Die Fahrzeugdaten werden lokal in der Browser-Datenbank auf diesem Gerät gespeichert. Es gibt keinen automatischen Cloud-Server.\n\nDie Schaltfläche „Sichern“ erstellt eine JSON-Datei mit Fahrzeugen, Wartungen, Erinnerungen, Kilometerständen, Fotos, Dokumenten, Tankbuch, Reifen und Historie. Bitte regelmäßig außerhalb der App sichern.\n\nBrowserdaten löschen oder Website-Daten zurücksetzen kann lokale Daten entfernen. Eine Sicherungsdatei schützt davor."+quotaText+persistentText);
+}
+async function importBackup(input){
+  const file=input.files[0];
+  if(!file)return;
+  try{
+    const text=await file.text();
+    let imported;
+    const parsed=JSON.parse(text);
+    if(parsed && parsed.format==='fuhrpark-encrypted-backup' && parsed.version===1){
+      if(!window.crypto?.subtle)throw new Error('Web Crypto ist in diesem Browser nicht verfügbar.');
+      const password=prompt('Passwort für diese verschlüsselte Sicherung eingeben:');
+      if(password===null)return;
+      if(!password)throw new Error('Kein Passwort eingegeben.');
+      const dec=await decryptBackupPayload(parsed,password);
+      imported=JSON.parse(dec);
+    }else{
+      // Kompatibilität: bisherige, unverschlüsselte JSON-Sicherungen bleiben importierbar.
+      imported=parsed;
+      if(!confirm('Diese Datei ist nicht verschlüsselt. Möchtest du die unverschlüsselte Sicherung importieren?'))return;
+    }
+    if(!imported || !Array.isArray(imported.vehicles))throw new Error('Ungültige Sicherung');
+    if(!confirm(`Sicherung mit ${imported.vehicles.length} Fahrzeugen importieren? Die aktuellen Daten werden ersetzt.`))return;
+    const previous=db;
+    db=normalizeDB(imported);
+    if(!await save()){db=previous;throw new Error('Speichern der Sicherung fehlgeschlagen');}
+    showHome();
+    alert('Sicherung importiert.');
+  }catch(e){
+    alert('Die Sicherungsdatei konnte nicht importiert werden. Bei verschlüsselten Sicherungen Passwort prüfen.');
+    console.error(e);
+  }finally{input.value='';}
+}
+
+async function deleteVehicle(){
+  if(confirm('Fahrzeug wirklich löschen?')){
+    db.vehicles=db.vehicles.filter(v=>v.id!==current.id);
+    if(await save())showHome();
+  }
+}
+// JSON-Backups: Ordnerzugriff wird – sofern der Browser es unterstützt – in IndexedDB gespeichert.
+const BACKUP_FOLDER_KEY='fuhrpark_backup_directory_handle_v1';
+async function idbGetKey(key){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
+async function idbPutKey(key,value){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(value,key);tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Speichern fehlgeschlagen.'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Speichern abgebrochen.'));};});}
+async function updateBackupFolderStatus(){const el=document.getElementById('backupFolderStatus');if(!el)return;try{const handle=await idbGetKey(BACKUP_FOLDER_KEY);el.textContent=handle?'Sicherungsordner: '+handle.name+' (gespeichert)':'Sicherungsordner: noch nicht festgelegt';}catch(e){el.textContent='Sicherungsordner: Status nicht verfügbar';}}
+async function chooseBackupFolder(){
+  if(!window.isSecureContext){
+    alert('Die Ordnerauswahl benötigt HTTPS oder einen anderen sicheren Browserkontext. Die verschlüsselte Sicherung kann weiterhin heruntergeladen werden.');
+    return;
+  }
+  if(typeof window.showDirectoryPicker!=='function'){
+    alert('Diese Browserumgebung unterstützt keine direkte Ordnerauswahl (showDirectoryPicker). Die verschlüsselte Sicherung wird weiterhin als Datei heruntergeladen. Du kannst sie anschließend über die Dateien-App in den gewünschten Ordner verschieben. Es wird keine unverschlüsselte Sicherung erstellt.');
+    return;
+  }
+  try{
+    // Direkt aus dem Klick-Handler aufrufen; readwrite bittet den Browser bereits
+    // bei der Auswahl um die erforderliche Berechtigung.
+    const handle=await window.showDirectoryPicker({id:'fuhrpark-json-backup',mode:'readwrite'});
+    if(!handle)return;
+    if(!handle || handle.kind!=='directory' || typeof handle.getFileHandle!=='function'){
+      throw new Error('Der Browser hat kein gültiges Verzeichnis-Handle zurückgegeben.');
+    }
+    // Wichtig: requestPermission zuerst aufrufen, ohne davor queryPermission
+    // abzuwarten. Die Abfrage kann die kurzlebige Nutzeraktivierung verbrauchen.
+    let permission='prompt';
+    if(typeof handle.requestPermission==='function'){
+      try{permission=await handle.requestPermission({mode:'readwrite'});}catch(e){
+        console.warn('Schreibberechtigung konnte nicht angefordert werden:',e);
+        permission='denied';
+      }
+    }else{
+      try{permission=await handle.queryPermission({mode:'readwrite'});}catch(_){permission='prompt';}
+    }
+    if(permission!=='granted'){
+      try{permission=await handle.queryPermission({mode:'readwrite'});}catch(_){}
+    }
+    await idbPutKey(BACKUP_FOLDER_KEY,handle);
+    await updateBackupFolderStatus();
+    if(permission==='granted'){
+      alert('Sicherungsordner „'+handle.name+'“ wurde gespeichert und Schreibzugriff ist bestätigt.');
+    }else{
+      alert('Der Ordner wurde gespeichert, aber Schreibzugriff ist noch nicht bestätigt. Tippe erneut auf „Sicherungsordner festlegen“ und erteile die Berechtigung. Bis dahin wird beim Backup nur der verschlüsselte Download angeboten.');
+    }
+  }catch(e){
+    if(e.name==='AbortError')return;
+    console.error('Ordnerauswahl fehlgeschlagen:',e);
+    const reason=e.name==='SecurityError'
+      ? 'Der Browser hat die Auswahl blockiert. Öffne die App direkt über ihre HTTPS-Adresse und tippe erneut auf die Schaltfläche.'
+      : e.name==='NotAllowedError'
+        ? 'Der Zugriff wurde nicht erlaubt. Wähle den Ordner erneut aus und erteile Schreibzugriff.'
+        : 'Der Ordner konnte nicht ausgewählt oder gespeichert werden.';
+    alert(reason+' Deine Fahrzeugdaten wurden nicht verändert. Die verschlüsselte Download-Sicherung bleibt verfügbar.');
+  }
+}
+// Verschlüsselte Backups: AES-GCM mit einem aus dem Passwort abgeleiteten PBKDF2-Schlüssel.
+function bytesToBase64(bytes){let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary);}
+function base64ToBytes(value){const binary=atob(value);const out=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)out[i]=binary.charCodeAt(i);return out;}
+async function deriveBackupKey(password,salt){
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encryptBackupPayload(plainText,password){
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await deriveBackupKey(password,salt);
+  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plainText));
+  return {format:'fuhrpark-encrypted-backup',version:1,cipher:'AES-256-GCM',kdf:'PBKDF2-SHA-256',iterations:310000,salt:bytesToBase64(salt),iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(encrypted))};
+}
+async function decryptBackupPayload(envelope,password){
+  if(envelope.cipher!=='AES-256-GCM'||envelope.kdf!=='PBKDF2-SHA-256'||envelope.iterations!==310000||!envelope.salt||!envelope.iv||!envelope.ciphertext)throw new Error('Unbekanntes Backup-Format');
+  const key=await deriveBackupKey(password,base64ToBytes(envelope.salt));
+  const decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv:base64ToBytes(envelope.iv)},key,base64ToBytes(envelope.ciphertext));
+  return new TextDecoder().decode(decrypted);
+}
+async function backup(){
+  if(!window.isSecureContext || !window.crypto?.subtle){
+    alert('Verschlüsselte Sicherungen benötigen einen sicheren Kontext (HTTPS) und Web Crypto. Öffne die App über ihre HTTPS-Adresse. Es wurde keine unverschlüsselte Datei erstellt.');
+    return;
+  }
+
+  // Wichtig: Auf Android kann die Freigabe für einen gespeicherten Ordner
+  // nach Importen, App-Neustarts oder dem Wiederherstellen des Handles erneut
+  // erforderlich sein. Daher die Berechtigung direkt am Anfang des Klicks und
+  // VOR Passwortdialogen sowie der Verschlüsselung prüfen/anfordern.
+  let handle=null;
+  let folderMessage='';
+  try{
+    handle=await idbGetKey(BACKUP_FOLDER_KEY);
+    if(handle){
+      if(handle.kind!=='directory' || typeof handle.getFileHandle!=='function'){
+        folderMessage='Der gespeicherte Ordnerverweis ist ungültig. Bitte den Sicherungsordner erneut festlegen.';
+        handle=null;
+      }else{
+        let permission='prompt';
+        try{permission=await handle.queryPermission({mode:'readwrite'});}catch(e){console.warn('Ordnerberechtigung konnte nicht abgefragt werden:',e);}
+        if(permission!=='granted' && typeof handle.requestPermission==='function'){
+          try{permission=await handle.requestPermission({mode:'readwrite'});}catch(e){console.warn('Erneute Ordnerfreigabe nicht erteilt:',e);}
+        }
+        if(permission!=='granted'){
+          folderMessage='Chrome hat den Schreibzugriff für den gewählten Sicherungsordner nicht freigegeben. Die verschlüsselte Sicherung wird zusätzlich als Download angeboten. Du kannst anschließend über „Sicherungsordner festlegen“ den Ordner erneut auswählen.';
+          handle=null;
+        }
+      }
+    }
+  }catch(e){
+    console.warn('Gespeicherter Sicherungsordner konnte nicht vorbereitet werden:',e);
+    folderMessage='Der gespeicherte Sicherungsordner ist derzeit nicht zugänglich. Die verschlüsselte Sicherung wird zusätzlich als Download angeboten.';
+    handle=null;
+  }
+
+  const password=prompt('Passwort für die verschlüsselte Sicherung festlegen. Verwende ein langes, einzigartiges Passwort. Es wird nicht gespeichert.');
+  if(password===null)return;
+  if(password.length<12){alert('Bitte ein Passwort mit mindestens 12 Zeichen verwenden.');return;}
+  const confirmPassword=prompt('Passwort zur Kontrolle erneut eingeben:');
+  if(confirmPassword===null)return;
+  if(password!==confirmPassword){alert('Die Passwörter stimmen nicht überein. Es wurde keine Sicherung erstellt.');return;}
+  const filename='fuhrpark-sicherung-verschluesselt-'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.json';
+  const plain=JSON.stringify({...db,backupVersion:2,backupCreatedAt:new Date().toISOString()},null,2);
+  let json;
+  try{json=JSON.stringify(await encryptBackupPayload(plain,password),null,2);}
+  catch(e){console.error(e);alert('Die Sicherung konnte nicht verschlüsselt werden. Es wurde keine Datei gespeichert.');return;}
+
+  if(handle){
+    try{
+      // Berechtigung kann sich zwischen Prüfung und Schreiben ändern; deshalb
+      // Fehler abfangen und nie behaupten, die Datei sei im Ordner gespeichert.
+      const fileHandle=await handle.getFileHandle(filename,{create:true});
+      const writable=await fileHandle.createWritable();
+      try{
+        await writable.write(new Blob([json],{type:'application/json'}));
+        await writable.close();
+        alert('Verschlüsselte Sicherung im Ordner „'+handle.name+'“ gespeichert. Ohne das Passwort kann sie nicht wiederhergestellt werden. Datei: '+filename);
+        return;
+      }catch(e){try{await writable.abort();}catch(_){}throw e;}
+    }catch(e){
+      console.error('Backup im Ordner fehlgeschlagen:',e);
+      folderMessage='Schreiben in den ausgewählten Ordner ist fehlgeschlagen ('+(e.message||e.name||'unbekannter Fehler')+'). Die verschlüsselte Sicherung wird zusätzlich als Download angeboten.';
+    }
+  }
+  alert((folderMessage||'Es ist kein Sicherungsordner eingerichtet.')+'\n\nEs wird ausschließlich die verschlüsselte JSON-Datei heruntergeladen, niemals Klartext.');
+  const blob=new Blob([json],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function installApp(){
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    deferredInstallPrompt.userChoice.finally(()=>deferredInstallPrompt=null);
+  }else{
+    alert('Auf iPhone: Teilen → Zum Home-Bildschirm. Auf Android/Chrome: Menü ⋮ → App installieren bzw. Zum Startbildschirm hinzufügen.');
+  }
+}
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredInstallPrompt=e;
+  document.getElementById('installArea').classList.remove('hidden');
+});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){syncNotificationButton();checkAppointmentNotifications();}});
+if('Notification' in window){try{navigator.permissions?.query({name:'notifications'}).then(p=>{p.onchange=syncNotificationButton;}).catch(()=>{});}catch(e){}}
+window.addEventListener('appinstalled',()=>{
+  document.getElementById('installArea').classList.add('hidden');
+  deferredInstallPrompt=null;
+});
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+  navigator.serviceWorker.register('./sw.js?v=41', {updateViaCache:'none'}).catch(()=>{});
+}
+// Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
+// auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
+function keepAppOpenOnBack(){
+  try{ history.pushState({fuhrparkStay:true},'',location.href); }catch(e){}
+}
+keepAppOpenOnBack();
+window.addEventListener('popstate',()=>{
+  const zoom=document.getElementById('photoZoomOverlay');
+  if(zoom && !zoom.classList.contains('hidden')){
+    closePhotoZoom();
+  }else{
+    const lock=document.getElementById('appLock');
+    if(!lock || lock.classList.contains('hidden')){
+      const detail=document.getElementById('detail');
+      const appointments=document.getElementById('appointments');
+      if((detail && !detail.classList.contains('hidden')) || (appointments && !appointments.classList.contains('hidden'))){
+        showHome();
+      }
+    }
+  }
+  keepAppOpenOnBack();
+});
+document.getElementById('search').addEventListener('input',render);
+load().then(async()=>{let migrated=syncAutomaticServiceAppointments();if(syncAutomaticTuvAppointments())migrated=true;if(migrated)await save();if(('Notification' in window)&&Notification.permission==='granted')registerBackgroundAppointmentCheck();syncNotificationButton();render();if(!appIsLocked){document.getElementById('appLock').classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}else{document.getElementById('appLock').classList.remove('hidden');}requestAnimationFrame(()=>{document.body.classList.remove('booting');if(!appIsLocked)animatePage('home');});checkAppointmentNotifications();setInterval(checkAppointmentNotifications,60000);}).catch(()=>{document.getElementById('appLock').classList.remove('hidden');document.body.classList.remove('booting');});
+</script>
+</body>
+</html>
+
+<script>
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePhotoZoom();});
+</script>
