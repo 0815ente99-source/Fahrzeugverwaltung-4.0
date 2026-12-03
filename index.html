@@ -1796,35 +1796,32 @@ async function showStorageInfo(){
   alert("Die Fahrzeugdaten werden lokal in der Browser-Datenbank auf diesem Gerät gespeichert. Es gibt keinen automatischen Cloud-Server.\n\nDie Schaltfläche „Sichern“ erstellt eine JSON-Datei mit Fahrzeugen, Wartungen, Erinnerungen, Kilometerständen, Fotos, Dokumenten, Tankbuch, Reifen und Historie. Bitte regelmäßig außerhalb der App sichern.\n\nBrowserdaten löschen oder Website-Daten zurücksetzen kann lokale Daten entfernen. Eine Sicherungsdatei schützt davor."+quotaText+persistentText);
 }
 async function importBackup(input){
-  const file=input.files[0];
-  if(!file)return;
+  const file=input.files[0];if(!file)return;
   try{
-    const text=await file.text();
-    let imported;
-    const parsed=JSON.parse(text);
-    if(parsed && parsed.format==='fuhrpark-encrypted-backup' && parsed.version===1){
-      if(!window.crypto?.subtle)throw new Error('Web Crypto ist in diesem Browser nicht verfügbar.');
-      const password=prompt('Passwort für diese verschlüsselte Sicherung eingeben:');
-      if(password===null)return;
-      if(!password)throw new Error('Kein Passwort eingegeben.');
-      const dec=await decryptBackupPayload(parsed,password);
-      imported=JSON.parse(dec);
-    }else{
-      // Kompatibilität: bisherige, unverschlüsselte JSON-Sicherungen bleiben importierbar.
-      imported=parsed;
-      if(!confirm('Diese Datei ist nicht verschlüsselt. Möchtest du die unverschlüsselte Sicherung importieren?'))return;
-    }
-    if(!imported || !Array.isArray(imported.vehicles))throw new Error('Ungültige Sicherung');
+    const parsed=JSON.parse(await file.text());let imported,restoredMeta=null,restoredKey=null;
+    if(parsed?.format==='fuhrpark-recovery-backup'&&parsed.version===2){
+      if(!isSecureContext||!crypto?.subtle||parsed.cipher!=='AES-256-GCM'||!parsed.cryptoMeta?.recoveryWrap||!parsed.cryptoMeta?.passwordWrap)throw new Error('Ungültiges Wiederherstellungs-Backup oder unsicherer Browserkontext.');
+      const recovery=(prompt('Den ursprünglichen Papier-Wiederherstellungscode der Sicherung eingeben:')||'').replace(/\s/g,'').toUpperCase();if(!recovery)return;
+      const raw=await unwrapDataKey(parsed.cryptoMeta.recoveryWrap,recovery);
+      restoredKey=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64u(parsed.iv)},restoredKey,unb64u(parsed.ciphertext));
+      imported=JSON.parse(new TextDecoder().decode(plain));restoredMeta=parsed.cryptoMeta;
+    }else if(parsed?.format==='fuhrpark-encrypted-backup'&&parsed.version===1){
+      const password=prompt('Passwort für diese ältere verschlüsselte Sicherung eingeben:');if(password===null)return;
+      imported=JSON.parse(await decryptBackupPayload(parsed,password));
+    }else{imported=parsed;if(!confirm('Diese Datei ist nicht verschlüsselt. Möchtest du die unverschlüsselte Sicherung importieren?'))return;}
+    if(!imported||!Array.isArray(imported.vehicles))throw new Error('Ungültige Sicherung');
     if(!confirm(`Sicherung mit ${imported.vehicles.length} Fahrzeugen importieren? Die aktuellen Daten werden ersetzt.`))return;
-    const previous=db;
-    db=normalizeDB(imported);
-    if(!await save()){db=previous;throw new Error('Speichern der Sicherung fehlgeschlagen');}
-    showHome();
-    alert('Sicherung importiert.');
-  }catch(e){
-    alert('Die Sicherungsdatei konnte nicht importiert werden. Bei verschlüsselten Sicherungen Passwort prüfen.');
-    console.error(e);
-  }finally{input.value='';}
+    const previous=db,previousKey=fuhrparkDataKey,previousMeta=fuhrparkCryptoMeta;
+    try{
+      db=normalizeDB(imported);
+      if(restoredMeta&&restoredKey){await writeRaw(CRYPTO_META_KEY,restoredMeta);fuhrparkCryptoMeta=restoredMeta;fuhrparkDataKey=restoredKey;}
+      else if(!fuhrparkDataKey)throw new Error('Vor dem Import muss die Datenbank entsperrt sein.');
+      await idbPut(db);const verify=await idbGet();
+      if(!verify||JSON.stringify(verify)!==JSON.stringify(db))throw new Error('Wiederherstellung konnte nicht vollständig geprüft werden.');
+    }catch(err){db=previous;fuhrparkDataKey=previousKey;fuhrparkCryptoMeta=previousMeta;if(previousMeta)await writeRaw(CRYPTO_META_KEY,previousMeta);throw err;}
+    showHome();alert(restoredMeta?'Wiederherstellung erfolgreich. Das ursprüngliche Masterpasswort und der ursprüngliche Papiercode dieser Sicherung gelten wieder. Ein zwischenzeitlich neu erzeugter Code ist ungültig.':'Sicherung importiert.');
+  }catch(e){alert('Sicherung konnte nicht importiert werden: '+(e.message||'Unbekannter Fehler'));console.error(e);}finally{input.value='';}
 }
 
 async function deleteVehicle(){
@@ -1943,16 +1940,11 @@ async function backup(){
     handle=null;
   }
 
-  const password=prompt('Passwort für die verschlüsselte Sicherung festlegen. Verwende ein langes, einzigartiges Passwort. Es wird nicht gespeichert.');
-  if(password===null)return;
-  if(password.length<12){alert('Bitte ein Passwort mit mindestens 12 Zeichen verwenden.');return;}
-  const confirmPassword=prompt('Passwort zur Kontrolle erneut eingeben:');
-  if(confirmPassword===null)return;
-  if(password!==confirmPassword){alert('Die Passwörter stimmen nicht überein. Es wurde keine Sicherung erstellt.');return;}
-  const filename='fuhrpark-sicherung-verschluesselt-'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.json';
-  const plain=JSON.stringify({...db,backupVersion:2,backupCreatedAt:new Date().toISOString()},null,2);
+  if(!fuhrparkDataKey || !fuhrparkCryptoMeta || !fuhrparkCryptoMeta.recoveryWrap || !fuhrparkCryptoMeta.passwordWrap){alert('Die Datenbank ist nicht vollständig entsperrt. Bitte App neu öffnen und entsperren.');return;}
+  const filename='fuhrpark-sicherung-wiederherstellungscode-'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.json';
+  const plain=JSON.stringify({...db,backupVersion:3,backupCreatedAt:new Date().toISOString()});
   let json;
-  try{json=JSON.stringify(await encryptBackupPayload(plain,password),null,2);}
+  try{const iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},fuhrparkDataKey,new TextEncoder().encode(plain));json=JSON.stringify({format:'fuhrpark-recovery-backup',version:2,cipher:'AES-256-GCM',iv:b64u(iv),ciphertext:b64u(new Uint8Array(cipher)),cryptoMeta:fuhrparkCryptoMeta,createdAt:new Date().toISOString()},null,2);}
   catch(e){console.error(e);alert('Die Sicherung konnte nicht verschlüsselt werden. Es wurde keine Datei gespeichert.');return;}
 
   if(handle){
