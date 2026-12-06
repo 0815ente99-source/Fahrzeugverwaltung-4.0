@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Fuhrpark">
-<title>Fuhrpark</title>
+<title>Fuhrpark Cloud-Test v48</title>
 <style>
 *{box-sizing:border-box}
 :root{--blue:#17324d;--bg:#f4f6f8;--card:#fff;--text:#17212b;--muted:#68747e;--line:#e5e9ed;--green:#18864b;--orange:#b56b00;--red:#b42318;color-scheme:light}
@@ -182,6 +182,16 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 /* Kalender: Termine optisch klar voneinander trennen */
 .calendar-event:has(.done), .calendar-event.done{border-left-color:#16804a;background:#f1faf4}
 .calendar-event:has(.overdue), .calendar-event.overdue{border-left-color:#c0392b;background:#fff5f4}
+
+/* Supabase Cloud Login */
+#cloudAuthGate{position:fixed;inset:0;z-index:100000;background:var(--bg);display:none;align-items:center;justify-content:center;padding:22px}
+#cloudAuthGate .cloudAuthCard{width:min(100%,430px);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 12px 40px #0002}
+#cloudAuthGate h2{margin:0 0 10px;color:var(--blue)}
+#cloudAuthGate p{line-height:1.5;color:var(--muted)}
+#cloudAuthGate input{width:100%;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;margin:8px 0 12px}
+#cloudAuthGate button{width:100%;padding:13px;border:0;border-radius:9px;background:var(--blue);color:white;font:inherit;font-weight:700}
+#cloudAuthMessage{font-size:14px;white-space:pre-wrap;margin-top:12px}
+
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -489,9 +499,23 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 
 </head>
 <body class="booting">
+
+<div id="cloudAuthGate" role="dialog" aria-modal="true" aria-labelledby="cloudAuthTitle">
+  <div class="cloudAuthCard">
+    <h2 id="cloudAuthTitle">Fuhrpark – Cloud-Anmeldung</h2>
+    <p>Bitte melde dich mit deiner E-Mail-Adresse an. Du erhältst einen einmaligen Anmeldelink.</p>
+    <form id="cloudAuthForm">
+      <label for="cloudAuthEmail">E-Mail-Adresse</label>
+      <input id="cloudAuthEmail" type="email" autocomplete="email" required placeholder="name@beispiel.de">
+      <button id="cloudAuthSubmit" type="submit">Anmeldelink senden</button>
+    </form>
+    <div id="cloudAuthMessage" aria-live="polite"></div>
+  </div>
+</div>
+
 <header>
   <h1>🚗 Fahrzeugverwaltung</h1>
-  <div class="sub">Dein Fuhrpark auf einen Blick <button id="logoutButton" class="secondary" style="float:right;min-height:30px;padding:4px 9px;font-size:12px;margin-top:-5px" onclick="logoutApp()">Abmelden</button></div>
+  <div class="sub">Dein Fuhrpark auf einen Blick <button id="logoutButton" class="secondary" style="float:right;min-height:30px;padding:4px 9px;font-size:12px;margin-top:-5px" onclick="cloudSignOut()">Abmelden</button></div>
 </header>
 
 <main>
@@ -621,7 +645,121 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+
+// Supabase Cloud-Anbindung (Testversion v48)
+const SUPABASE_URL = "https://ilmsyfmouskgsvzvbtai.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_y_nBieI-JMacf3CjHjWUJg_tsEq9NyO";
+let cloudClient = null;
+let cloudUser = null;
+let cloudSyncEnabled = false;
+let cloudStartupFinished = false;
+
+function cloudAuthMessage(message, isError=false) {
+  const el=document.getElementById('cloudAuthMessage');
+  if(el){el.textContent=message;el.style.color=isError?'var(--red)':'var(--green)';}
+}
+function showCloudAuth(message='') {
+  const gate=document.getElementById('cloudAuthGate');
+  if(gate)gate.style.display='flex';
+  document.body.classList.remove('booting');
+  if(message)cloudAuthMessage(message,true);
+}
+async function sendCloudMagicLink(email) {
+  if(!cloudClient)throw new Error('Die Cloud-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.');
+  const {error}=await cloudClient.auth.signInWithOtp({
+    email,
+    options:{emailRedirectTo:location.origin+location.pathname, shouldCreateUser:false}
+  });
+  if(error)throw error;
+}
+async function cloudSignOut() {
+  cloudSyncEnabled=false;
+  if(cloudClient)await cloudClient.auth.signOut();
+  cloudUser=null;
+  showCloudAuth('Du wurdest abgemeldet.');
+}
+async function cloudReadPayload(userId) {
+  const {data,error}=await cloudClient.from('fuhrpark_data').select('payload').eq('owner_id',userId).maybeSingle();
+  if(error)throw error;
+  return data ? data.payload : null;
+}
+async function cloudWritePayload(userId,payload) {
+  // Schutz vor sehr großen JSON-Uploads. Medienauslagerung in Storage folgt als eigener Schritt.
+  const bytes=new TextEncoder().encode(JSON.stringify(payload)).length;
+  if(bytes>4500000)throw new Error('Der Datenbestand ist für den ersten Cloud-Test zu groß (über ca. 4,5 MB). Bitte noch keine Daten ändern. Die Fotos/Dokumente müssen zuerst separat in den privaten Cloud-Dateispeicher übertragen werden.');
+  const {error}=await cloudClient.from('fuhrpark_data').upsert({
+    owner_id:userId,
+    payload,
+    updated_at:new Date().toISOString()
+  },{onConflict:'owner_id'});
+  if(error)throw error;
+}
+async function cloudFinishApp() {
+  if(cloudStartupFinished)return;
+  cloudStartupFinished=true;
+  const gate=document.getElementById('cloudAuthGate');
+  if(gate)gate.style.display='none';
+  let migrated=syncAutomaticServiceAppointments();
+  if(syncAutomaticTuvAppointments())migrated=true;
+  if(migrated)await save();
+  if(('Notification' in window)&&Notification.permission==='granted')registerBackgroundAppointmentCheck();
+  syncNotificationButton();
+  render();
+  if(!appIsLocked){document.getElementById('appLock').classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}
+  else{document.getElementById('appLock').classList.remove('hidden');}
+  requestAnimationFrame(()=>{document.body.classList.remove('booting');if(!appIsLocked)animatePage('home');});
+  checkAppointmentNotifications();
+  setInterval(checkAppointmentNotifications,60000);
+}
+async function cloudStart() {
+  try {
+    if(!window.supabase?.createClient)throw new Error('Supabase-JavaScript konnte nicht geladen werden.');
+    cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
+      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+    });
+    const {data:{session},error:sessionError}=await cloudClient.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!session){showCloudAuth();return;}
+    cloudUser=session.user;
+    const cloudPayload=await cloudReadPayload(cloudUser.id);
+    if(cloudPayload) {
+      db=normalizeDB(cloudPayload);
+      cloudSyncEnabled=true;
+      await idbPut(db); // lokaler Wiederherstellungs-Zwischenspeicher; Cloud bleibt führend
+    } else {
+      // Einmalige, ausdrücklich bestätigte Übernahme vorhandener Browserdaten.
+      cloudSyncEnabled=false;
+      await load();
+      const hasLocalData=Array.isArray(db.vehicles)&&db.vehicles.length>0;
+      if(hasLocalData) {
+        const ok=confirm('In Supabase ist noch kein Fuhrpark-Datenbestand vorhanden. Soll der aktuell in diesem Browser gespeicherte Bestand ('+db.vehicles.length+' Fahrzeuge) einmalig in die Cloud übernommen werden?\n\nDie lokalen Daten werden dabei nicht gelöscht.');
+        if(!ok){cloudUser=null;await cloudClient.auth.signOut();showCloudAuth('Datenübernahme abgebrochen. Deine lokalen Daten sind unverändert. Melde dich erneut an, wenn du die Übernahme starten möchtest.');return;}
+      }
+      await cloudWritePayload(cloudUser.id,db);
+      cloudSyncEnabled=true;
+      await idbPut(db);
+    }
+    await cloudFinishApp();
+  } catch(e) {
+    console.error('Cloud-Start fehlgeschlagen:',e);
+    cloudSyncEnabled=false;
+    showCloudAuth('Cloud-Verbindung fehlgeschlagen: '+(e.message||'Unbekannter Fehler')+'\nBitte nichts löschen. Deine bisherigen lokalen Daten bleiben unangetastet.');
+  }
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const form=document.getElementById('cloudAuthForm');
+  form?.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const email=document.getElementById('cloudAuthEmail').value.trim();
+    const button=document.getElementById('cloudAuthSubmit');
+    button.disabled=true;button.textContent='Wird gesendet…';
+    try{await sendCloudMagicLink(email);cloudAuthMessage('Wenn die Adresse bereits als Benutzer angelegt ist, wurde ein Anmeldelink versendet. Bitte auch den Spam-Ordner prüfen.');}
+    catch(err){cloudAuthMessage('Anmeldung konnte nicht gestartet werden: '+(err.message||'Fehler'),true);}
+    finally{button.disabled=false;button.textContent='Anmeldelink senden';}
+  });
+});
 
 // App-Sperre: PIN wird nur als SHA-256-Hash gespeichert. Dies ist eine Bedienungssperre,
 // kein Ersatz für verschlüsselte Speicherung der Browserdaten.
@@ -720,7 +858,18 @@ function openAppDB(){
   });
 }
 async function idbGet(){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get('fuhrpark');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
-async function idbPut(value){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(value,'fuhrpark');tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Speichern fehlgeschlagen.'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Speichern abgebrochen.'));};});}
+async function idbPut(value){
+  const d=await openAppDB();
+  await new Promise((resolve,reject)=>{
+    const tx=d.transaction(IDB_STORE,'readwrite');
+    tx.objectStore(IDB_STORE).put(value,'fuhrpark');
+    tx.oncomplete=()=>{d.close();resolve(true);};
+    tx.onerror=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern fehlgeschlagen.'));};
+    tx.onabort=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern abgebrochen.'));};
+  });
+  if(cloudSyncEnabled && cloudUser) await cloudWritePayload(cloudUser.id,value);
+  return true;
+}
 function normalizeDB(value){if(!value||!Array.isArray(value.vehicles))value={vehicles:[]};value.vehicles.forEach(v=>{if(!v.type)v.type='car';if(v.kba==null)v.kba='';if(!Array.isArray(v.repairs))v.repairs=[];if(!Array.isArray(v.photos))v.photos=[];if(!Array.isArray(v.documents))v.documents=[];if(!Array.isArray(v.reminders))v.reminders=[];if(!Array.isArray(v.kmHistory))v.kmHistory=[];if(!Array.isArray(v.fuelLogs))v.fuelLogs=[];if(!Array.isArray(v.tires))v.tires=[];if(!Array.isArray(v.history))v.history=[];if(!v.createdAt)v.createdAt=v.updatedAt||'';});return value;}
 async function load(){
   try{
@@ -1982,7 +2131,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=41', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=48', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
@@ -2007,7 +2156,7 @@ window.addEventListener('popstate',()=>{
   keepAppOpenOnBack();
 });
 document.getElementById('search').addEventListener('input',render);
-load().then(async()=>{let migrated=syncAutomaticServiceAppointments();if(syncAutomaticTuvAppointments())migrated=true;if(migrated)await save();if(('Notification' in window)&&Notification.permission==='granted')registerBackgroundAppointmentCheck();syncNotificationButton();render();if(!appIsLocked){document.getElementById('appLock').classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}else{document.getElementById('appLock').classList.remove('hidden');}requestAnimationFrame(()=>{document.body.classList.remove('booting');if(!appIsLocked)animatePage('home');});checkAppointmentNotifications();setInterval(checkAppointmentNotifications,60000);}).catch(()=>{document.getElementById('appLock').classList.remove('hidden');document.body.classList.remove('booting');});
+cloudStart();
 </script>
 </body>
 </html>
