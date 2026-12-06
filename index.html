@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Fuhrpark">
-<title>Fuhrpark Cloud-Test v48</title>
+<title>Fuhrpark Cloud-Test v49</title>
 <style>
 *{box-sizing:border-box}
 :root{--blue:#17324d;--bg:#f4f6f8;--card:#fff;--text:#17212b;--muted:#68747e;--line:#e5e9ed;--green:#18864b;--orange:#b56b00;--red:#b42318;color-scheme:light}
@@ -680,21 +680,44 @@ async function cloudSignOut() {
   cloudUser=null;
   showCloudAuth('Du wurdest abgemeldet.');
 }
+const CLOUD_BACKUP_BUCKET='fuhrpark-private';
+const CLOUD_BACKUP_MARKER='__fuhrpark_storage_backup_v1';
 async function cloudReadPayload(userId) {
   const {data,error}=await cloudClient.from('fuhrpark_data').select('payload').eq('owner_id',userId).maybeSingle();
   if(error)throw error;
-  return data ? data.payload : null;
+  if(!data)return null;
+  const stored=data.payload;
+  // Rückwärtskompatibel: bisherige kleine Bestände liegen weiterhin direkt als JSONB in der Tabelle.
+  if(stored && stored[CLOUD_BACKUP_MARKER]===true && stored.path){
+    const {data:file,error:downloadError}=await cloudClient.storage.from(CLOUD_BACKUP_BUCKET).download(stored.path);
+    if(downloadError)throw new Error('Cloud-Sicherung konnte nicht geladen werden: '+downloadError.message);
+    return JSON.parse(await file.text());
+  }
+  return stored;
 }
 async function cloudWritePayload(userId,payload) {
-  // Schutz vor sehr großen JSON-Uploads. Medienauslagerung in Storage folgt als eigener Schritt.
-  const bytes=new TextEncoder().encode(JSON.stringify(payload)).length;
-  if(bytes>4500000)throw new Error('Der Datenbestand ist für den ersten Cloud-Test zu groß (über ca. 4,5 MB). Bitte noch keine Daten ändern. Die Fotos/Dokumente müssen zuerst separat in den privaten Cloud-Dateispeicher übertragen werden.');
-  const {error}=await cloudClient.from('fuhrpark_data').upsert({
-    owner_id:userId,
-    payload,
-    updated_at:new Date().toISOString()
-  },{onConflict:'owner_id'});
-  if(error)throw error;
+  // Vollständigen Bestand als private JSON-Datei speichern. So bleiben auch Backups mit Fotos/Dokumenten
+  // unterhalb der Supabase-Storage-Dateigrenze möglich; die Datenbank enthält nur einen kleinen Verweis.
+  const serialized=JSON.stringify(payload);
+  const bytes=new TextEncoder().encode(serialized).length;
+  const maxBytes=45*1024*1024;
+  if(bytes>maxBytes)throw new Error('Der Datenbestand ist größer als 45 MB. Der Import wurde abgebrochen; die bisherige Cloud-Sicherung bleibt erhalten.');
+  const {data:oldRow,error:readError}=await cloudClient.from('fuhrpark_data').select('payload').eq('owner_id',userId).maybeSingle();
+  if(readError)throw readError;
+  const token=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
+  const path=userId+'/fuhrpark-'+Date.now()+'-'+token+'.json';
+  const file=new Blob([serialized],{type:'application/json;charset=utf-8'});
+  const {error:uploadError}=await cloudClient.storage.from(CLOUD_BACKUP_BUCKET).upload(path,file,{contentType:'application/json',upsert:false});
+  if(uploadError)throw new Error('Upload in den privaten Cloud-Speicher fehlgeschlagen: '+uploadError.message);
+  const pointer={[CLOUD_BACKUP_MARKER]:true,path,bytes,updated_at:new Date().toISOString()};
+  const {error:rowError}=await cloudClient.from('fuhrpark_data').upsert({owner_id:userId,payload:pointer,updated_at:new Date().toISOString()},{onConflict:'owner_id'});
+  if(rowError){await cloudClient.storage.from(CLOUD_BACKUP_BUCKET).remove([path]);throw rowError;}
+  // Alte Cloud-Datei erst nach erfolgreichem Austausch des Datenbank-Verweises entfernen.
+  const old=oldRow?.payload;
+  if(old && old[CLOUD_BACKUP_MARKER]===true && old.path && old.path!==path){
+    const {error:removeError}=await cloudClient.storage.from(CLOUD_BACKUP_BUCKET).remove([old.path]);
+    if(removeError)console.warn('Alte Cloud-Sicherung konnte nicht aufgeräumt werden:',removeError.message);
+  }
 }
 async function cloudFinishApp() {
   if(cloudStartupFinished)return;
@@ -727,7 +750,7 @@ async function cloudStart() {
     if(cloudPayload) {
       db=normalizeDB(cloudPayload);
       cloudSyncEnabled=true;
-      await idbPut(db); // lokaler Wiederherstellungs-Zwischenspeicher; Cloud bleibt führend
+      await idbPut(db,true); // nur lokalen Wiederherstellungs-Zwischenspeicher aktualisieren
     } else {
       // Einmalige, ausdrücklich bestätigte Übernahme vorhandener Browserdaten.
       cloudSyncEnabled=false;
@@ -858,7 +881,9 @@ function openAppDB(){
   });
 }
 async function idbGet(){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get('fuhrpark');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
-async function idbPut(value){
+async function idbPut(value,skipCloud=false){
+  // Cloud zuerst schreiben: Bei einem Cloud-Fehler bleibt der lokale Wiederherstellungsstand unverändert.
+  if(!skipCloud && cloudSyncEnabled && cloudUser) await cloudWritePayload(cloudUser.id,value);
   const d=await openAppDB();
   await new Promise((resolve,reject)=>{
     const tx=d.transaction(IDB_STORE,'readwrite');
@@ -867,7 +892,6 @@ async function idbPut(value){
     tx.onerror=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern fehlgeschlagen.'));};
     tx.onabort=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern abgebrochen.'));};
   });
-  if(cloudSyncEnabled && cloudUser) await cloudWritePayload(cloudUser.id,value);
   return true;
 }
 function normalizeDB(value){if(!value||!Array.isArray(value.vehicles))value={vehicles:[]};value.vehicles.forEach(v=>{if(!v.type)v.type='car';if(v.kba==null)v.kba='';if(!Array.isArray(v.repairs))v.repairs=[];if(!Array.isArray(v.photos))v.photos=[];if(!Array.isArray(v.documents))v.documents=[];if(!Array.isArray(v.reminders))v.reminders=[];if(!Array.isArray(v.kmHistory))v.kmHistory=[];if(!Array.isArray(v.fuelLogs))v.fuelLogs=[];if(!Array.isArray(v.tires))v.tires=[];if(!Array.isArray(v.history))v.history=[];if(!v.createdAt)v.createdAt=v.updatedAt||'';});return value;}
@@ -2131,7 +2155,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=48', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=49', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.

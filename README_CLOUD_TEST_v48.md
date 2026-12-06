@@ -1,4 +1,4 @@
-# Fuhrpark-App Cloud-Test v48
+# Fuhrpark-App Cloud-Test v49
 
 Diese Testversion basiert auf der unveränderten Originalversion v44.
 
@@ -14,9 +14,9 @@ Die Project URL und der Publishable Key des bereitgestellten Supabase-Projekts s
 
 ## Wichtige Einschränkung dieser ersten Teststufe
 Die komplette Datenstruktur wird zunächst als JSONB-Payload in `fuhrpark_data` synchronisiert. Fotos und Dokumente, die in v44 im Fahrzeugobjekt eingebettet sind, werden daher vorerst mit dem JSON-Payload übertragen und noch NICHT einzeln in Supabase Storage ausgelagert.
-Bei sehr großen Datenbeständen (über ca. 4,5 MB) wird der Upload abgebrochen und eine verständliche Meldung angezeigt. Vor produktiver Nutzung muss die Medienmigration in den privaten Storage-Bucket umgesetzt und getestet werden.
+Bei sehr großen Datenbeständen (über ca. 45 MB) wird der Upload abgebrochen und eine verständliche Meldung angezeigt. Vor produktiver Nutzung muss die Medienmigration in den privaten Storage-Bucket umgesetzt und getestet werden.
 
-IndexedDB bleibt in v48 als lokaler Wiederherstellungs-Zwischenspeicher erhalten; Supabase ist bei angemeldeter Nutzung die führende Datenquelle. Diese Version löscht keine lokalen Daten.
+IndexedDB bleibt in v49 als lokaler Wiederherstellungs-Zwischenspeicher erhalten; Supabase ist bei angemeldeter Nutzung die führende Datenquelle. Diese Version löscht keine lokalen Daten.
 
 ## Deployment-Test
 1. Nicht über die bestehende GitHub-Pages-Version hochladen, bevor lokal getestet wurde.
@@ -27,3 +27,12 @@ IndexedDB bleibt in v48 als lokaler Wiederherstellungs-Zwischenspeicher erhalten
 
 ## Sicherheit
 Nur der Publishable Key ist im Frontend enthalten. Niemals einen `service_role`- oder `sb_secret`-Key in die App eintragen.
+
+
+## Version 49 – Import und größere Cloud-Datenbestände
+- Der komplette Datenbestand wird als private JSON-Datei im Supabase-Storage-Bucket `fuhrpark-private` abgelegt; `fuhrpark_data.payload` enthält nur einen Verweis.
+- Bestehende direkte JSONB-Datensätze aus v48 werden weiterhin gelesen. Beim nächsten erfolgreichen Speichern werden sie in das neue Datei-Format überführt.
+- Vorhandene Cloud-Dateien werden erst entfernt, nachdem der neue Upload und der Datenbank-Verweis erfolgreich gespeichert wurden.
+- Die Cloud wird vor dem lokalen IndexedDB-Zwischenspeicher aktualisiert. Ein fehlgeschlagener Cloud-Upload überschreibt daher nicht zuerst den lokalen Wiederherstellungsstand.
+- Die Upload-Grenze dieser App-Version liegt bei 45 MiB. Supabase Storage muss den Bucket `fuhrpark-private` mit den bereits eingerichteten benutzerbezogenen Ordner-RLS-Regeln bereitstellen.
+- Die neue Version ist noch nicht mit dem konkreten Nutzer-Backup end-to-end getestet. Vor dem Vollimport zuerst mit einer Kopie bzw. einem Test-Backup prüfen.
