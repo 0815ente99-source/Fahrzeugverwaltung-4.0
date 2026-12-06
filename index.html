@@ -650,7 +650,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 
-// Supabase Cloud-Anbindung (Testversion v53)
+// Supabase Cloud-Anbindung (Testversion v52)
 const SUPABASE_URL = "https://ilmsyfmouskgsvzvbtai.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_y_nBieI-JMacf3CjHjWUJg_tsEq9NyO";
 let cloudClient = null;
@@ -758,34 +758,6 @@ async function cloudFinishApp() {
   checkAppointmentNotifications();
   setInterval(checkAppointmentNotifications,60000);
 }
-async function clearLocalFuhrparkData(){
-  // Supabase auth token is the only persistent browser value intentionally retained.
-  try{
-    const keep=[];
-    for(let i=0;i<localStorage.length;i++){
-      const key=localStorage.key(i);
-      if(key && key.startsWith('sb-'))keep.push([key,localStorage.getItem(key)]);
-    }
-    localStorage.clear();
-    keep.forEach(([key,value])=>localStorage.setItem(key,value));
-  }catch(e){console.warn('Lokale Einstellungen konnten nicht vollständig bereinigt werden:',e);}
-  // Remove the previous Fuhrpark IndexedDB database after the cloud payload is safely loaded.
-  if('indexedDB' in window){
-    await new Promise(resolve=>{
-      try{
-        const req=indexedDB.deleteDatabase('fuhrpark_datenbank_v1');
-        req.onsuccess=req.onerror=req.onblocked=()=>resolve();
-      }catch(_){resolve();}
-    });
-  }
-  // Remove old app/service-worker caches and unregister service workers.
-  if('serviceWorker' in navigator){
-    try{const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(r=>r.unregister()));}catch(e){console.warn('Service Worker konnte nicht vollständig entfernt werden:',e);}
-  }
-  if('caches' in window){
-    try{const keys=await caches.keys();await Promise.all(keys.map(k=>caches.delete(k)));}catch(e){console.warn('Browser-Caches konnten nicht vollständig entfernt werden:',e);}
-  }
-}
 async function cloudStart() {
   try {
     if(!window.supabase?.createClient)throw new Error('Supabase-JavaScript konnte nicht geladen werden.');
@@ -797,13 +769,23 @@ async function cloudStart() {
     if(!session){showCloudAuth();return;}
     cloudUser=session.user;
     const cloudPayload=await cloudReadPayload(cloudUser.id);
-    if(!cloudPayload || !Array.isArray(cloudPayload.vehicles)) {
-      throw new Error('In der Cloud wurde kein gültiger Fuhrpark-Datenbestand gefunden. Es wurden keine lokalen Daten geladen und nichts überschrieben.');
+    if(cloudPayload) {
+      db=normalizeDB(cloudPayload);
+      cloudSyncEnabled=true;
+      await idbPut(db,true); // nur lokalen Wiederherstellungs-Zwischenspeicher aktualisieren
+    } else {
+      // Einmalige, ausdrücklich bestätigte Übernahme vorhandener Browserdaten.
+      cloudSyncEnabled=false;
+      await load();
+      const hasLocalData=Array.isArray(db.vehicles)&&db.vehicles.length>0;
+      if(hasLocalData) {
+        const ok=confirm('In Supabase ist noch kein Fuhrpark-Datenbestand vorhanden. Soll der aktuell in diesem Browser gespeicherte Bestand ('+db.vehicles.length+' Fahrzeuge) einmalig in die Cloud übernommen werden?\n\nDie lokalen Daten werden dabei nicht gelöscht.');
+        if(!ok){cloudUser=null;await cloudClient.auth.signOut();showCloudAuth('Datenübernahme abgebrochen. Deine lokalen Daten sind unverändert. Melde dich erneut an, wenn du die Übernahme starten möchtest.');return;}
+      }
+      await enqueueCloudWritePayload(cloudUser.id,db);
+      cloudSyncEnabled=true;
+      await idbPut(db);
     }
-    db=normalizeDB(cloudPayload);
-    cloudSyncEnabled=true;
-    // Erst nachdem der Cloud-Bestand erfolgreich geladen wurde, alte lokale Fuhrparkdaten entfernen.
-    await clearLocalFuhrparkData();
     await cloudFinishApp();
   } catch(e) {
     console.error('Cloud-Start fehlgeschlagen:',e);
@@ -835,46 +817,143 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 // App-Sperre: PIN wird nur als SHA-256-Hash gespeichert. Dies ist eine Bedienungssperre,
 // kein Ersatz für verschlüsselte Speicherung der Browserdaten.
+const LOCK_HASH_KEY='fuhrpark_pin_hash_v1';
+const LOCK_TIMEOUT=30*60*1000;
+const LOCK_ACTIVITY_KEY='fuhrpark_last_activity_v2';
+const LOCK_LOGOUT_KEY='fuhrpark_explicit_logout_v1';
 let lastUserActivity=Date.now();
 let appIsLocked=false;
-function showLock(){appIsLocked=false;document.getElementById('appLock')?.classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}
-function hideLock(){appIsLocked=false;lastUserActivity=Date.now();document.getElementById('appLock')?.classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}
-function resetUnlockCar(){}
-function noteUserActivity(){lastUserActivity=Date.now();}
-function logoutApp(){cloudSignOut();}
-function isSwipeUnlockEnabled(){return false;}
-function setSwipeUnlockPreference(){return;}
+function showLock(){
+  if(!isSwipeUnlockEnabled()){appIsLocked=false;document.getElementById('appLock')?.classList.add('hidden');return;}
+  appIsLocked=true;
+  const overlay=document.getElementById('appLock');
+  overlay.classList.remove('hidden');
+  const logout=document.getElementById('logoutButton'); if(logout) logout.classList.add('hidden');
+  document.getElementById('lockError').textContent='';
+  resetUnlockCar();
+}
+function resetUnlockCar(){const car=document.getElementById('unlockCar');const track=document.getElementById('unlockTrack');if(car){car.style.left='3px';car.style.transition='left .18s ease';}if(track)track.classList.remove('unlocked');}
+function hideLock(){
+  appIsLocked=false;
+  lastUserActivity=Date.now();
+  try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));localStorage.removeItem(LOCK_LOGOUT_KEY);}catch(_){}
+  const logout=document.getElementById('logoutButton'); if(logout) logout.classList.remove('hidden');
+  document.getElementById('appLock').classList.add('hidden');
+}
+(function setupCarUnlock(){
+  const car=document.getElementById('unlockCar'), track=document.getElementById('unlockTrack');if(!car||!track)return;
+  let dragging=false,startX=0,startLeft=3;
+  function maxLeft(){return Math.max(3,track.clientWidth-car.offsetWidth-3);}
+  function moveTo(clientX){const left=Math.max(3,Math.min(maxLeft(),startLeft+clientX-startX));car.style.transition='none';car.style.left=left+'px';return left;}
+  function finish(){if(!dragging)return;dragging=false;const left=parseFloat(car.style.left)||3;if(left>=maxLeft()*.72){car.style.transition='left .12s ease';car.style.left=maxLeft()+'px';track.classList.add('unlocked');document.getElementById('lockError').textContent='';setTimeout(hideLock,180);}else{car.style.transition='left .18s ease';car.style.left='3px';}}
+  car.addEventListener('pointerdown',e=>{if(!appIsLocked)return;dragging=true;startX=e.clientX;startLeft=parseFloat(car.style.left)||3;car.setPointerCapture?.(e.pointerId);e.preventDefault();});
+  car.addEventListener('pointermove',e=>{if(dragging){moveTo(e.clientX);e.preventDefault();}});
+  car.addEventListener('pointerup',finish);car.addEventListener('pointercancel',finish);
+  car.addEventListener('keydown',e=>{if(appIsLocked&&(e.key==='ArrowRight'||e.key==='Enter'||e.key===' ')){e.preventDefault();car.style.left=maxLeft()+'px';track.classList.add('unlocked');document.getElementById('lockError').textContent='';setTimeout(hideLock,180);}});
+})();
+function noteUserActivity(){
+  if(appIsLocked)return;
+  lastUserActivity=Date.now();
+  try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}
+}
+function logoutApp(){
+  try{localStorage.setItem(LOCK_LOGOUT_KEY,'1');localStorage.removeItem(LOCK_ACTIVITY_KEY);}catch(_){}
+  showLock(false);
+}
+['pointerdown','touchstart','keydown','input','change'].forEach(type=>{
+  document.addEventListener(type,noteUserActivity,{passive:true,capture:true});
+});
+setInterval(()=>{
+  if(isSwipeUnlockEnabled()&&!appIsLocked && Date.now()-lastUserActivity>=LOCK_TIMEOUT)showLock(false);
+},15000);
+document.addEventListener('visibilitychange',()=>{
+  if(isSwipeUnlockEnabled()&&document.visibilityState==='visible' && !appIsLocked && Date.now()-lastUserActivity>=LOCK_TIMEOUT)showLock(false);
+});
+window.addEventListener('pagehide',()=>{
+  // Letzte Aktivität bleibt über Schließen/Neustart hinweg erhalten.
+  try{if(!appIsLocked)localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}
+});
+window.addEventListener('pageshow',()=>{
+  try{
+    const t=Number(localStorage.getItem(LOCK_ACTIVITY_KEY)||0);
+    if(!isSwipeUnlockEnabled()){appIsLocked=false;document.getElementById('appLock')?.classList.add('hidden');return;}
+    if(localStorage.getItem(LOCK_HASH_KEY) && (localStorage.getItem(LOCK_LOGOUT_KEY)==='1' || !t || Date.now()-t>=LOCK_TIMEOUT)) showLock(false);
+    else if(localStorage.getItem(LOCK_HASH_KEY) && !appIsLocked){lastUserActivity=t;}
+  }catch(_){}
+});
+const storedActivity=Number(localStorage.getItem(LOCK_ACTIVITY_KEY)||0);
+const explicitlyLoggedOut=localStorage.getItem(LOCK_LOGOUT_KEY)==='1';
+if(!isSwipeUnlockEnabled()){
+  appIsLocked=false;
+  document.getElementById('appLock').classList.add('hidden');
+  document.getElementById('logoutButton')?.classList.remove('hidden');
+}else if(!explicitlyLoggedOut && storedActivity && Date.now()-storedActivity<LOCK_TIMEOUT){
+  appIsLocked=false; lastUserActivity=storedActivity;
+  document.getElementById('appLock').classList.add('hidden');
+  document.getElementById('logoutButton')?.classList.remove('hidden');
+}else{showLock();}
+
+
+const KEY="fuhrpark_mobile_v2";
+const OLD_KEY="fuhrpark_mobile_v1";
 let db={vehicles:[]};
 let current=null;
 let deferredInstallPrompt=null;
 let formOriginalKm='';
 
-// Cloud Only: Fuhrparkdaten werden ausschließlich in Supabase gehalten.
-// idbGet bleibt als Kompatibilitäts-Stub bestehen; es liest keinerlei lokale Daten.
-async function idbGet(){return null;}
+const IDB_NAME='fuhrpark_datenbank_v1';
+const IDB_STORE='appdata';
+function openAppDB(){
+  return new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){reject(new Error('Dieser Browser unterstützt IndexedDB nicht.'));return;}
+    const req=indexedDB.open(IDB_NAME,1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(IDB_STORE))req.result.createObjectStore(IDB_STORE);};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Datenbank konnte nicht geöffnet werden.'));
+  });
+}
+async function idbGet(){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get('fuhrpark');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
 async function idbPut(value,skipCloud=false){
-  if(skipCloud)return true;
-  if(!cloudSyncEnabled || !cloudUser)throw new Error('Keine aktive Cloud-Verbindung. Es wurde nichts lokal gespeichert.');
-  await enqueueCloudWritePayload(cloudUser.id,value);
+  // Cloud zuerst schreiben: Bei einem Cloud-Fehler bleibt der lokale Wiederherstellungsstand unverändert.
+  if(!skipCloud && cloudSyncEnabled && cloudUser) await enqueueCloudWritePayload(cloudUser.id,value);
+  const d=await openAppDB();
+  await new Promise((resolve,reject)=>{
+    const tx=d.transaction(IDB_STORE,'readwrite');
+    tx.objectStore(IDB_STORE).put(value,'fuhrpark');
+    tx.oncomplete=()=>{d.close();resolve(true);};
+    tx.onerror=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern fehlgeschlagen.'));};
+    tx.onabort=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern abgebrochen.'));};
+  });
   return true;
 }
 function normalizeDB(value){if(!value||!Array.isArray(value.vehicles))value={vehicles:[]};value.vehicles.forEach(v=>{if(!v.type)v.type='car';if(v.kba==null)v.kba='';if(!Array.isArray(v.repairs))v.repairs=[];if(!Array.isArray(v.photos))v.photos=[];if(!Array.isArray(v.documents))v.documents=[];if(!Array.isArray(v.reminders))v.reminders=[];if(!Array.isArray(v.kmHistory))v.kmHistory=[];if(!Array.isArray(v.fuelLogs))v.fuelLogs=[];if(!Array.isArray(v.tires))v.tires=[];if(!Array.isArray(v.history))v.history=[];if(!v.createdAt)v.createdAt=v.updatedAt||'';});return value;}
 async function load(){
-  // Absichtlich keine Migration aus localStorage oder IndexedDB.
-  db=normalizeDB({vehicles:[]});
+  try{
+    const stored=await idbGet();
+    let raw=null; try{raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);}catch(e){}
+    // If IndexedDB is populated, it is authoritative. If it is empty, prefer recoverable legacy data.
+    if(stored && Array.isArray(stored.vehicles) && stored.vehicles.length){db=normalizeDB(stored);requestPersistentStorage();return;}
+    if(!raw && stored){db=normalizeDB(stored);requestPersistentStorage();return;}
+    db=normalizeDB(raw?JSON.parse(raw):(stored||{vehicles:[]}));
+    await idbPut(db);
+    const verify=await idbGet();
+    if(!verify || !Array.isArray(verify.vehicles) || verify.vehicles.length!==db.vehicles.length)throw new Error('Übernahme konnte nicht bestätigt werden');
+    try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY);}catch(e){}
+    requestPersistentStorage();
+  }catch(e){
+    console.error(e);
+    try{const raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);if(raw){db=normalizeDB(JSON.parse(raw));alert('Die vorhandenen Daten wurden aus dem bisherigen Speicher geladen. Die Umstellung ist noch nicht vollständig bestätigt. Bitte nichts löschen und die Sicherung behalten.');return;}}catch(parseError){console.error(parseError);}
+    alert('Der Fuhrpark-Speicher konnte nicht geöffnet werden. Bitte nichts löschen und die JSON-Sicherung behalten.');
+  }
 }
-async function requestPersistentStorage(){return false;}
+async function requestPersistentStorage(){try{if(navigator.storage?.persist)await navigator.storage.persist();}catch(e){console.warn('Persistenter Speicher nicht verfügbar',e);}}
 function logHistory(action,details=''){if(!current)return;current.history=current.history||[];current.history.push({date:new Date().toISOString(),action,details});if(current.history.length>1000)current.history=current.history.slice(-1000);}
 async function save(){
   try{
+    // Jede gespeicherte Änderung am aktuell geöffneten Fahrzeug als letzte Aktivität markieren.
     if(current && db.vehicles.some(v=>v.id===current.id)) current.updatedAt=new Date().toISOString();
-    await idbPut(db);
-    return true;
-  }catch(e){
-    alert('Speichern in der Cloud fehlgeschlagen: '+(e.message||'Unbekannter Fehler')+'. Bitte Internetverbindung prüfen. Die Änderung wurde nicht lokal gespeichert.');
-    console.error(e);
-    return false;
+    await idbPut(db);return true;
   }
+  catch(e){alert('Speichern fehlgeschlagen. Deine letzte JSON-Sicherung bitte unbedingt behalten. Prüfe den freien Gerätespeicher.');console.error(e);return false;}
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
 function euro(n){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(Number(n||0));}
@@ -902,10 +981,14 @@ function status(v){
   const days=Math.floor((new Date(v.tuv+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000);
   return days<0?'<span class="badge danger">TÜV fällig</span>':days<=14?'<span class="badge warn">TÜV bald</span>':'<span class="badge">TÜV OK</span>';
 }
-let themePreferenceInMemory='auto';
-function isSwipeUnlockEnabled(){return false;}
-function setSwipeUnlockPreference(){return;}
-function getThemePreference(){return themePreferenceInMemory;}
+const THEME_PREFERENCE_KEY='fuhrpark-theme-preference-v1';
+const SWIPE_UNLOCK_PREFERENCE_KEY='fuhrpark-swipe-unlock-enabled-v1';
+function isSwipeUnlockEnabled(){try{return localStorage.getItem(SWIPE_UNLOCK_PREFERENCE_KEY)!=='0';}catch(e){return true;}}
+function setSwipeUnlockPreference(enabled){
+  try{localStorage.setItem(SWIPE_UNLOCK_PREFERENCE_KEY,enabled?'1':'0');}catch(e){}
+  if(!enabled&&appIsLocked)hideLock();
+}
+function getThemePreference(){try{return localStorage.getItem(THEME_PREFERENCE_KEY)||'auto';}catch(e){return 'auto';}}
 function applyThemePreference(preference){
   const effective=preference==='auto'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):preference;
   document.documentElement.dataset.theme=effective;
@@ -914,7 +997,7 @@ function applyThemePreference(preference){
 }
 function setThemePreference(preference){
   if(!['light','dark','auto'].includes(preference))preference='auto';
-  themePreferenceInMemory=preference;
+  try{localStorage.setItem(THEME_PREFERENCE_KEY,preference);}catch(e){}
   applyThemePreference(preference);
 }
 if(window.matchMedia){const themeMedia=window.matchMedia('(prefers-color-scheme: dark)');themeMedia.addEventListener?.('change',()=>{if(getThemePreference()==='auto')applyThemePreference('auto');});}
@@ -1310,7 +1393,6 @@ function formatDateDE(value){
   return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
 }
 async function registerBackgroundAppointmentCheck(){
-  return {ok:false,reason:'cloud-only-no-local-background-storage'};
   if(!('serviceWorker' in navigator))return {ok:false,reason:'service-worker-unsupported'};
   try{
     const registration=await navigator.serviceWorker.ready;
@@ -1356,7 +1438,7 @@ function syncNotificationButton(){
     button.textContent='🔔 Benachrichtigungen aktivieren';button.disabled=false;
   }
 }
-const notifiedAppointmentsInMemory=new Set();\nasync function checkAppointmentNotifications(){
+async function checkAppointmentNotifications(){
   if(!('Notification' in window)||Notification.permission!=='granted')return;
   const today=localDateKey();
   for(const v of db.vehicles){
@@ -1366,13 +1448,13 @@ const notifiedAppointmentsInMemory=new Set();\nasync function checkAppointmentNo
       const days=Math.round((due-now)/86400000);const lead=Math.max(0,Math.min(30,Number(r.leadDays)||0));
       if(days<0||days>lead)continue;
       const key='fuhrpark-notified-v2-'+v.id+'-'+r.date+'-'+(r.title||'Termin');
-      if(notifiedAppointmentsInMemory.has(key))continue;
+      if(localStorage.getItem(key))continue;
       const body=(v.name||'Fahrzeug')+(v.plate?' · '+v.plate:'')+' — '+(days===0?'Heute fällig':days===1?'Morgen fällig':'in '+days+' Tagen fällig')+(r.note?' · '+r.note:'');
       try{
         const registration=('serviceWorker' in navigator)?await navigator.serviceWorker.ready:null;
         if(registration && registration.showNotification){await registration.showNotification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192.png',tag:key});}
         else{new Notification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192.png'});}
-        notifiedAppointmentsInMemory.add(key);
+        localStorage.setItem(key,'1');
       }catch(e){console.warn('Benachrichtigung konnte nicht angezeigt werden',e);}
     }
   }
@@ -1949,10 +2031,10 @@ async function deleteVehicle(){
   }
 }
 // JSON-Backups: Ordnerzugriff wird – sofern der Browser es unterstützt – in IndexedDB gespeichert.
-let backupDirectoryHandleInMemory=null;
-async function idbGetKey(key){return key==='fuhrpark_backup_directory_handle_v1'?backupDirectoryHandleInMemory:null;}
-async function idbPutKey(key,value){if(key==='fuhrpark_backup_directory_handle_v1')backupDirectoryHandleInMemory=value;return true;}
-async function updateBackupFolderStatus(){const el=document.getElementById('backupFolderStatus');if(!el)return;el.textContent=backupDirectoryHandleInMemory?'Sicherungsordner: '+backupDirectoryHandleInMemory.name+' (nur für diese Sitzung)':'Sicherungsordner: noch nicht festgelegt';}
+const BACKUP_FOLDER_KEY='fuhrpark_backup_directory_handle_v1';
+async function idbGetKey(key){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
+async function idbPutKey(key,value){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(value,key);tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Speichern fehlgeschlagen.'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Speichern abgebrochen.'));};});}
+async function updateBackupFolderStatus(){const el=document.getElementById('backupFolderStatus');if(!el)return;try{const handle=await idbGetKey(BACKUP_FOLDER_KEY);el.textContent=handle?'Sicherungsordner: '+handle.name+' (gespeichert)':'Sicherungsordner: noch nicht festgelegt';}catch(e){el.textContent='Sicherungsordner: Status nicht verfügbar';}}
 async function chooseBackupFolder(){
   if(!window.isSecureContext){
     alert('Die Ordnerauswahl benötigt HTTPS oder einen anderen sicheren Browserkontext. Die verschlüsselte Sicherung kann weiterhin heruntergeladen werden.');
@@ -2112,7 +2194,9 @@ window.addEventListener('appinstalled',()=>{
   document.getElementById('installArea').classList.add('hidden');
   deferredInstallPrompt=null;
 });
-// Cloud Only v53: keine Service-Worker-Registrierung und kein Offline-App-Cache.
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+  navigator.serviceWorker.register('./sw.js?v=52', {updateViaCache:'none'}).catch(()=>{});
+}
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
 function keepAppOpenOnBack(){
