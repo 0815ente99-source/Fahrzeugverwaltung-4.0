@@ -509,6 +509,8 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
       <input id="cloudAuthEmail" type="email" autocomplete="email" required placeholder="name@beispiel.de">
       <button id="cloudAuthSubmit" type="submit">Anmeldelink senden</button>
     </form>
+    <div style="display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--muted);font-size:13px"><span style="flex:1;height:1px;background:var(--line)"></span>oder<span style="flex:1;height:1px;background:var(--line)"></span></div>
+    <button id="cloudGoogleLogin" type="button" style="background:#4285f4">Mit Google anmelden</button>
     <div id="cloudAuthMessage" aria-live="polite"></div>
   </div>
 </div>
@@ -648,7 +650,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 
-// Supabase Cloud-Anbindung (Testversion v50)
+// Supabase Cloud-Anbindung (Testversion v52)
 const SUPABASE_URL = "https://ilmsyfmouskgsvzvbtai.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_y_nBieI-JMacf3CjHjWUJg_tsEq9NyO";
 let cloudClient = null;
@@ -673,6 +675,14 @@ async function sendCloudMagicLink(email) {
   const {error}=await cloudClient.auth.signInWithOtp({
     email,
     options:{emailRedirectTo:location.origin+location.pathname, shouldCreateUser:false}
+  });
+  if(error)throw error;
+}
+async function sendCloudGoogleLogin() {
+  if(!cloudClient)throw new Error('Die Cloud-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.');
+  const {error}=await cloudClient.auth.signInWithOAuth({
+    provider:'google',
+    options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}
   });
   if(error)throw error;
 }
@@ -793,6 +803,15 @@ document.addEventListener('DOMContentLoaded',()=>{
     try{await sendCloudMagicLink(email);cloudAuthMessage('Wenn die Adresse bereits als Benutzer angelegt ist, wurde ein Anmeldelink versendet. Bitte auch den Spam-Ordner prüfen.');}
     catch(err){cloudAuthMessage('Anmeldung konnte nicht gestartet werden: '+(err.message||'Fehler'),true);}
     finally{button.disabled=false;button.textContent='Anmeldelink senden';}
+  });
+  const googleButton=document.getElementById('cloudGoogleLogin');
+  googleButton?.addEventListener('click',async()=>{
+    googleButton.disabled=true;googleButton.textContent='Weiterleitung zu Google…';
+    try{await sendCloudGoogleLogin();}
+    catch(err){
+      cloudAuthMessage('Google-Anmeldung konnte nicht gestartet werden: '+(err.message||'Fehler'),true);
+      googleButton.disabled=false;googleButton.textContent='Mit Google anmelden';
+    }
   });
 });
 
@@ -2176,7 +2195,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=51', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=52', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.

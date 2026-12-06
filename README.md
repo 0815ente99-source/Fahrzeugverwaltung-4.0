@@ -39,3 +39,12 @@ Repository auf GitHub hochladen und unter **Settings → Pages** den Branch `mai
 - Fahrzeugdetails zeigen jetzt auch Baujahr, Erstzulassung, Marke/Modell, Leistung, Hubraum, Kraftstoffart, Kennzeichen, KBA, FIN, TÜV, Monatsfahrleistung und einen klar als Schätzung markierten hochgerechneten Kilometerstand.
 - Erstzulassung kann in den Fahrzeug-Stammdaten bearbeitet werden.
 - App-Sperre und Hintergrundbenachrichtigungslogik wurden nicht verändert. Der Service-Worker-Cache wurde lediglich versioniert, damit die aktualisierte App-Datei geladen wird.
+
+
+## Testversion v52 – Google-Anmeldung
+
+- Ergänzt die Schaltfläche „Mit Google anmelden“ über Supabase OAuth.
+- Magic-Link-Anmeldung bleibt vorerst als Rückfallmöglichkeit erhalten.
+- OAuth-Weiterleitung führt zurück auf die aktuelle GitHub-Pages-App-URL.
+- Supabase-Cloud-Datenmodell, RLS und Speicherroutinen wurden nicht geändert.
+- Nach dem Google-Login muss in Supabase geprüft werden, dass die Anmeldung dem bestehenden Benutzer zugeordnet wurde. Bei unerwarteter neuer Benutzer-ID nicht fortfahren und keine Daten löschen.
