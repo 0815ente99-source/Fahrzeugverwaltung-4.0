@@ -648,13 +648,15 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 
-// Supabase Cloud-Anbindung (Testversion v48)
+// Supabase Cloud-Anbindung (Testversion v50)
 const SUPABASE_URL = "https://ilmsyfmouskgsvzvbtai.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_y_nBieI-JMacf3CjHjWUJg_tsEq9NyO";
 let cloudClient = null;
 let cloudUser = null;
 let cloudSyncEnabled = false;
 let cloudStartupFinished = false;
+// Cloud-Schreibvorgänge serialisieren, damit ältere Uploads keinen neueren Import überschreiben.
+let cloudWriteQueue = Promise.resolve();
 
 function cloudAuthMessage(message, isError=false) {
   const el=document.getElementById('cloudAuthMessage');
@@ -719,6 +721,16 @@ async function cloudWritePayload(userId,payload) {
     if(removeError)console.warn('Alte Cloud-Sicherung konnte nicht aufgeräumt werden:',removeError.message);
   }
 }
+function enqueueCloudWritePayload(userId,payload) {
+  // Snapshot beim Einreihen erstellen, damit spätere Änderungen am db-Objekt den Auftrag nicht verändern.
+  const snapshot=JSON.parse(JSON.stringify(payload));
+  const task=cloudWriteQueue.then(
+    ()=>cloudWritePayload(userId,snapshot),
+    ()=>cloudWritePayload(userId,snapshot)
+  );
+  cloudWriteQueue=task.catch(()=>{});
+  return task;
+}
 async function cloudFinishApp() {
   if(cloudStartupFinished)return;
   cloudStartupFinished=true;
@@ -760,7 +772,7 @@ async function cloudStart() {
         const ok=confirm('In Supabase ist noch kein Fuhrpark-Datenbestand vorhanden. Soll der aktuell in diesem Browser gespeicherte Bestand ('+db.vehicles.length+' Fahrzeuge) einmalig in die Cloud übernommen werden?\n\nDie lokalen Daten werden dabei nicht gelöscht.');
         if(!ok){cloudUser=null;await cloudClient.auth.signOut();showCloudAuth('Datenübernahme abgebrochen. Deine lokalen Daten sind unverändert. Melde dich erneut an, wenn du die Übernahme starten möchtest.');return;}
       }
-      await cloudWritePayload(cloudUser.id,db);
+      await enqueueCloudWritePayload(cloudUser.id,db);
       cloudSyncEnabled=true;
       await idbPut(db);
     }
@@ -883,7 +895,7 @@ function openAppDB(){
 async function idbGet(){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get('fuhrpark');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
 async function idbPut(value,skipCloud=false){
   // Cloud zuerst schreiben: Bei einem Cloud-Fehler bleibt der lokale Wiederherstellungsstand unverändert.
-  if(!skipCloud && cloudSyncEnabled && cloudUser) await cloudWritePayload(cloudUser.id,value);
+  if(!skipCloud && cloudSyncEnabled && cloudUser) await enqueueCloudWritePayload(cloudUser.id,value);
   const d=await openAppDB();
   await new Promise((resolve,reject)=>{
     const tx=d.transaction(IDB_STORE,'readwrite');
@@ -1976,10 +1988,19 @@ async function importBackup(input){
     const previous=db;
     db=normalizeDB(imported);
     if(!await save()){db=previous;throw new Error('Speichern der Sicherung fehlgeschlagen');}
+    // Erfolg erst melden, wenn der aktive Cloud-Verweis denselben Fahrzeugbestand zurückliefert.
+    if(cloudSyncEnabled && cloudUser){
+      const verified=await cloudReadPayload(cloudUser.id);
+      const expectedIds=db.vehicles.map(v=>String(v.id??'')).sort();
+      const actualIds=(verified?.vehicles||[]).map(v=>String(v.id??'')).sort();
+      if(actualIds.length!==expectedIds.length || actualIds.some((id,i)=>id!==expectedIds[i])){
+        throw new Error('Die Cloud-Prüfung hat nicht alle importierten Fahrzeuge bestätigt. Bitte die Sicherungsdatei behalten.');
+      }
+    }
     showHome();
-    alert('Sicherung importiert.');
+    alert(`Sicherung importiert und in der Cloud geprüft: ${db.vehicles.length} Fahrzeuge.`);
   }catch(e){
-    alert('Die Sicherungsdatei konnte nicht importiert werden. Bei verschlüsselten Sicherungen Passwort prüfen.');
+    alert('Import bzw. Cloud-Speicherung nicht vollständig bestätigt: '+(e.message||'Unbekannter Fehler')+' Bitte die Sicherungsdatei behalten.');
     console.error(e);
   }finally{input.value='';}
 }
@@ -2155,7 +2176,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=49', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=50', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
