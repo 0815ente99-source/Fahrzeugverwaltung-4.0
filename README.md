@@ -48,3 +48,14 @@ Repository auf GitHub hochladen und unter **Settings → Pages** den Branch `mai
 - OAuth-Weiterleitung führt zurück auf die aktuelle GitHub-Pages-App-URL.
 - Supabase-Cloud-Datenmodell, RLS und Speicherroutinen wurden nicht geändert.
 - Nach dem Google-Login muss in Supabase geprüft werden, dass die Anmeldung dem bestehenden Benutzer zugeordnet wurde. Bei unerwarteter neuer Benutzer-ID nicht fortfahren und keine Daten löschen.
+
+
+## Version 53 – Cloud-only Fuhrparkdaten
+
+Ab v53 werden Fahrzeugdaten, Fotos, Dokumente, Wartungen und weitere persönliche Fuhrpark-Inhalte nicht mehr dauerhaft in IndexedDB oder localStorage geschrieben. Änderungen werden direkt über die authentifizierte Supabase-Verbindung in den privaten Storage hochgeladen; die Datenbanktabelle enthält den Verweis auf die jeweils aktuelle JSON-Datei.
+
+Lokale Altbestände aus v44/v52 werden nur gelesen, wenn in der Cloud noch kein Bestand existiert. Nach erfolgreicher Übernahme wird der alte Fuhrpark-Datensatz aus IndexedDB und die bisherigen Fuhrpark-JSON-Schlüssel aus localStorage entfernt. App-Dateien, Service-Worker-Cache, Google-Anmeldesitzung und technische Einstellungen bleiben lokal.
+
+Die Hintergrundprüfung von Terminen wurde deaktiviert, da sie eine dauerhafte lokale Kopie der Fahrzeugdaten voraussetzen würde. Termine werden geprüft, solange die App geöffnet ist.
+
+Wichtig: Die JavaScript-Syntax wurde geprüft. Ein vollständiger Live-Test mit dem Supabase-Projekt und allen Import-/Exportfällen ist vor dem Einsatz noch erforderlich. Vor dem Austausch bitte die vorhandene verschlüsselte JSON-Sicherung behalten.

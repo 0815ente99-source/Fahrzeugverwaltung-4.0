@@ -633,7 +633,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
       <button class="secondary" onclick="document.getElementById('importInput').click()">📥 Import</button>
       <button class="secondary" onclick="showStorageInfo()">ℹ️ Speicherung</button>
     </div>
-    <div class="muted" style="margin-top:10px">Fahrzeugdaten werden lokal auf diesem Gerät gespeichert. Erstelle regelmäßig eine verschlüsselte JSON-Sicherung. Bewahre das Passwort sicher auf: Es kann nicht wiederhergestellt werden.</div>
+    <div class="muted" style="margin-top:10px">Fahrzeugdaten werden ausschließlich in deinem privaten Supabase-Cloudspeicher gespeichert. Erstelle regelmäßig zusätzlich eine verschlüsselte JSON-Sicherung. Bewahre das Passwort sicher auf: Es kann nicht wiederhergestellt werden.</div>
   </div>
 </div>
 
@@ -650,7 +650,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 
-// Supabase Cloud-Anbindung (Testversion v52)
+// Supabase Cloud-Anbindung (Cloud-only Nutzdaten v53)
 const SUPABASE_URL = "https://ilmsyfmouskgsvzvbtai.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_y_nBieI-JMacf3CjHjWUJg_tsEq9NyO";
 let cloudClient = null;
@@ -772,19 +772,19 @@ async function cloudStart() {
     if(cloudPayload) {
       db=normalizeDB(cloudPayload);
       cloudSyncEnabled=true;
-      await idbPut(db,true); // nur lokalen Wiederherstellungs-Zwischenspeicher aktualisieren
+      try{await clearLegacyUserData();}catch(cleanError){console.warn('Alte lokale Fuhrpark-Kopie konnte nicht vollständig entfernt werden:',cleanError);alert('Deine Fuhrparkdaten sind in der Cloud geladen. Eine alte lokale Kopie konnte jedoch nicht vollständig entfernt werden. Bitte prüfe die Website-Daten dieses Browsers.');}
     } else {
       // Einmalige, ausdrücklich bestätigte Übernahme vorhandener Browserdaten.
       cloudSyncEnabled=false;
       await load();
       const hasLocalData=Array.isArray(db.vehicles)&&db.vehicles.length>0;
       if(hasLocalData) {
-        const ok=confirm('In Supabase ist noch kein Fuhrpark-Datenbestand vorhanden. Soll der aktuell in diesem Browser gespeicherte Bestand ('+db.vehicles.length+' Fahrzeuge) einmalig in die Cloud übernommen werden?\n\nDie lokalen Daten werden dabei nicht gelöscht.');
+        const ok=confirm('In Supabase ist noch kein Fuhrpark-Datenbestand vorhanden. Soll der aktuell in diesem Browser gespeicherte Bestand ('+db.vehicles.length+' Fahrzeuge) einmalig in die Cloud übernommen werden?\n\nNach erfolgreicher Übernahme wird die alte lokale Fuhrpark-Kopie entfernt.');
         if(!ok){cloudUser=null;await cloudClient.auth.signOut();showCloudAuth('Datenübernahme abgebrochen. Deine lokalen Daten sind unverändert. Melde dich erneut an, wenn du die Übernahme starten möchtest.');return;}
       }
       await enqueueCloudWritePayload(cloudUser.id,db);
       cloudSyncEnabled=true;
-      await idbPut(db);
+      try{await clearLegacyUserData();}catch(cleanError){console.warn('Alte lokale Fuhrpark-Kopie konnte nicht vollständig entfernt werden:',cleanError);alert('Deine Daten wurden in die Cloud übernommen. Eine alte lokale Kopie konnte jedoch nicht vollständig entfernt werden. Bitte prüfe die Website-Daten dieses Browsers.');}
     }
     await cloudFinishApp();
   } catch(e) {
@@ -912,40 +912,39 @@ function openAppDB(){
   });
 }
 async function idbGet(){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get('fuhrpark');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
-async function idbPut(value,skipCloud=false){
-  // Cloud zuerst schreiben: Bei einem Cloud-Fehler bleibt der lokale Wiederherstellungsstand unverändert.
-  if(!skipCloud && cloudSyncEnabled && cloudUser) await enqueueCloudWritePayload(cloudUser.id,value);
-  const d=await openAppDB();
-  await new Promise((resolve,reject)=>{
-    const tx=d.transaction(IDB_STORE,'readwrite');
-    tx.objectStore(IDB_STORE).put(value,'fuhrpark');
-    tx.oncomplete=()=>{d.close();resolve(true);};
-    tx.onerror=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern fehlgeschlagen.'));};
-    tx.onabort=()=>{d.close();reject(tx.error||new Error('Lokales Zwischenspeichern abgebrochen.'));};
-  });
+async function idbPut(value){
+  // Persönliche Fuhrparkdaten werden ausschließlich in Supabase dauerhaft gespeichert.
+  if(!cloudSyncEnabled || !cloudUser)throw new Error('Keine aktive Cloud-Verbindung. Die Änderung wurde nicht gespeichert.');
+  await enqueueCloudWritePayload(cloudUser.id,value);
   return true;
 }
 function normalizeDB(value){if(!value||!Array.isArray(value.vehicles))value={vehicles:[]};value.vehicles.forEach(v=>{if(!v.type)v.type='car';if(v.kba==null)v.kba='';if(!Array.isArray(v.repairs))v.repairs=[];if(!Array.isArray(v.photos))v.photos=[];if(!Array.isArray(v.documents))v.documents=[];if(!Array.isArray(v.reminders))v.reminders=[];if(!Array.isArray(v.kmHistory))v.kmHistory=[];if(!Array.isArray(v.fuelLogs))v.fuelLogs=[];if(!Array.isArray(v.tires))v.tires=[];if(!Array.isArray(v.history))v.history=[];if(!v.createdAt)v.createdAt=v.updatedAt||'';});return value;}
 async function load(){
+  // Nur für die einmalige Übernahme eines Altbestands aus v44/v52:
+  // Daten werden gelesen, aber hier niemals erneut lokal gespeichert.
   try{
     const stored=await idbGet();
-    let raw=null; try{raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);}catch(e){}
-    // If IndexedDB is populated, it is authoritative. If it is empty, prefer recoverable legacy data.
-    if(stored && Array.isArray(stored.vehicles) && stored.vehicles.length){db=normalizeDB(stored);requestPersistentStorage();return;}
-    if(!raw && stored){db=normalizeDB(stored);requestPersistentStorage();return;}
+    let raw=null;
+    try{raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);}catch(e){}
     db=normalizeDB(raw?JSON.parse(raw):(stored||{vehicles:[]}));
-    await idbPut(db);
-    const verify=await idbGet();
-    if(!verify || !Array.isArray(verify.vehicles) || verify.vehicles.length!==db.vehicles.length)throw new Error('Übernahme konnte nicht bestätigt werden');
-    try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY);}catch(e){}
-    requestPersistentStorage();
   }catch(e){
-    console.error(e);
-    try{const raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);if(raw){db=normalizeDB(JSON.parse(raw));alert('Die vorhandenen Daten wurden aus dem bisherigen Speicher geladen. Die Umstellung ist noch nicht vollständig bestätigt. Bitte nichts löschen und die Sicherung behalten.');return;}}catch(parseError){console.error(parseError);}
-    alert('Der Fuhrpark-Speicher konnte nicht geöffnet werden. Bitte nichts löschen und die JSON-Sicherung behalten.');
+    console.error('Lesen des bisherigen lokalen Bestands fehlgeschlagen:',e);
+    throw new Error('Der bisherige lokale Bestand konnte nicht gelesen werden: '+(e.message||e));
   }
 }
 async function requestPersistentStorage(){try{if(navigator.storage?.persist)await navigator.storage.persist();}catch(e){console.warn('Persistenter Speicher nicht verfügbar',e);}}
+async function clearLegacyUserData(){
+  // Entfernt nach bestätigter Cloud-Übernahme nur den alten Fuhrpark-Datensatz.
+  try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY);}catch(e){throw new Error('Alte lokale Sicherung in localStorage konnte nicht entfernt werden: '+e.message);}
+  const d=await openAppDB();
+  await new Promise((resolve,reject)=>{
+    const tx=d.transaction(IDB_STORE,'readwrite');
+    tx.objectStore(IDB_STORE).delete('fuhrpark');
+    tx.oncomplete=()=>{d.close();resolve(true);};
+    tx.onerror=()=>{d.close();reject(tx.error||new Error('Alter IndexedDB-Datensatz konnte nicht entfernt werden.'));};
+    tx.onabort=()=>{d.close();reject(tx.error||new Error('Entfernen des alten IndexedDB-Datensatzes abgebrochen.'));};
+  });
+}
 function logHistory(action,details=''){if(!current)return;current.history=current.history||[];current.history.push({date:new Date().toISOString(),action,details});if(current.history.length>1000)current.history=current.history.slice(-1000);}
 async function save(){
   try{
@@ -953,7 +952,7 @@ async function save(){
     if(current && db.vehicles.some(v=>v.id===current.id)) current.updatedAt=new Date().toISOString();
     await idbPut(db);return true;
   }
-  catch(e){alert('Speichern fehlgeschlagen. Deine letzte JSON-Sicherung bitte unbedingt behalten. Prüfe den freien Gerätespeicher.');console.error(e);return false;}
+  catch(e){alert('Speichern in der Cloud fehlgeschlagen. Die Änderung wurde nicht dauerhaft gespeichert. Bitte Internetverbindung prüfen und erneut versuchen.');console.error(e);return false;}
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
 function euro(n){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(Number(n||0));}
@@ -1393,14 +1392,9 @@ function formatDateDE(value){
   return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
 }
 async function registerBackgroundAppointmentCheck(){
-  if(!('serviceWorker' in navigator))return {ok:false,reason:'service-worker-unsupported'};
-  try{
-    const registration=await navigator.serviceWorker.ready;
-    if(!('periodicSync' in registration))return {ok:false,reason:'periodic-sync-unsupported'};
-    await registration.periodicSync.register('fuhrpark-appointment-check',{minInterval:12*60*60*1000});
-    const tags=await registration.periodicSync.getTags();
-    return {ok:tags.includes('fuhrpark-appointment-check'),reason:tags.includes('fuhrpark-appointment-check')?'registered':'not-registered'};
-  }catch(error){console.warn('Hintergrundprüfung konnte nicht registriert werden:',error);return {ok:false,reason:'registration-failed'};}
+  // Hintergrundprüfungen würden eine lokale Kopie der Fahrzeugdaten benötigen.
+  // Im Cloud-only-Modus werden Termine nur geprüft, solange die App geöffnet ist.
+  return {ok:false,reason:'cloud-only-no-local-vehicle-data'};
 }
 async function enableAppointmentNotifications(){
   if(!('Notification' in window)){alert('Dieser Browser unterstützt keine Systembenachrichtigungen. Du kannst die Termine weiterhin in der App sehen.');return;}
@@ -1410,7 +1404,7 @@ async function enableAppointmentNotifications(){
     const background=await registerBackgroundAppointmentCheck();
     alert(background.ok
       ? 'Benachrichtigungen sind erlaubt. Eine Hintergrundprüfung wurde angefordert. Chrome entscheidet selbst, wann sie läuft; feste Uhrzeiten oder eine tägliche Ausführung sind nicht garantiert.'
-      : 'Benachrichtigungen sind erlaubt. Dein Browser unterstützt die regelmäßige Hintergrundprüfung nicht oder hat sie abgelehnt. Termine werden weiterhin geprüft, wenn die App geöffnet ist.');
+      : 'Benachrichtigungen sind erlaubt. Im Cloud-only-Modus werden Termine aus Datenschutzgründen nur geprüft, solange die App geöffnet ist.');
     checkAppointmentNotifications();
     syncNotificationButton();
   }catch(e){console.error(e);alert('Die Benachrichtigungseinstellung konnte nicht geändert werden.');}
@@ -1977,11 +1971,7 @@ function formatBytes(n){
   return (n/1024/1024).toFixed(1)+' MB';
 }
 async function showStorageInfo(){
-  let quotaText='';
-  try{if(navigator.storage?.estimate){const e=await navigator.storage.estimate();quotaText=`\n\nGeschätzte Browsernutzung: ${formatBytes(e.usage||0)} von ${formatBytes(e.quota||0)}.`;}}catch(e){}
-  let persistentText='';
-  try{if(navigator.storage?.persisted)persistentText='\nDauerhafter Browser-Speicher: '+((await navigator.storage.persisted())?'erteilt':'nicht bestätigt');}catch(e){}
-  alert("Die Fahrzeugdaten werden lokal in der Browser-Datenbank auf diesem Gerät gespeichert. Es gibt keinen automatischen Cloud-Server.\n\nDie Schaltfläche „Sichern“ erstellt eine JSON-Datei mit Fahrzeugen, Wartungen, Erinnerungen, Kilometerständen, Fotos, Dokumenten, Tankbuch, Reifen und Historie. Bitte regelmäßig außerhalb der App sichern.\n\nBrowserdaten löschen oder Website-Daten zurücksetzen kann lokale Daten entfernen. Eine Sicherungsdatei schützt davor."+quotaText+persistentText);
+  alert("Fahrzeugdaten, Fotos, Dokumente, Wartungen und alle weiteren Fuhrpark-Inhalte werden dauerhaft in deinem privaten Supabase-Cloudspeicher gespeichert. Die App hält diese Daten nur während der Nutzung im Arbeitsspeicher und legt keine neue dauerhafte lokale Fuhrpark-Kopie an.\n\nApp-Dateien, Cache, Google-Anmeldesitzung und technische Einstellungen dürfen weiterhin lokal gespeichert werden.\n\nDie Schaltfläche „Sichern“ erstellt zusätzlich eine verschlüsselte JSON-Datei. Bitte bewahre diese Sicherung getrennt von der App auf.");
 }
 async function importBackup(input){
   const file=input.files[0];
@@ -2195,7 +2185,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=52', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=53', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
