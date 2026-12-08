@@ -31,3 +31,10 @@ Das ist die Schreibweise mit fehlendem „c“. Die App verwendet bewusst exakt 
 
 ## Vor dem echten Notfall
 Die Integration sollte zuerst mit Status `locked: false` auf einem Testgerät geprüft werden. **Nicht** die Aktion `activate` zum Testen auslösen.
+
+
+## v55 – Info & Einstellungen
+- Kostenübersicht aus der Oberfläche und dem zugehörigen Dialog entfernt.
+- Info & Einstellungen neu gruppiert: Darstellung, App-Verhalten, Datensicherung/Wiederherstellung und Notfall.
+- Statushinweis zum noch nicht festgelegten Sicherungsordner entfernt.
+- Service-Worker-Cache auf v55 erhöht.

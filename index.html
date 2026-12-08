@@ -616,18 +616,13 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
   </div>
 </div>
 
-<div id="costOverview" class="hidden" role="dialog" aria-modal="true" aria-labelledby="costOverviewTitle" style="position:fixed;inset:0;z-index:1000;background:#0008;overflow:auto;padding:18px">
-  <div class="panel" style="max-width:700px;margin:8vh auto;padding:18px">
-    <div class="row"><h2 id="costOverviewTitle" style="margin:0">💶 Kostenübersicht</h2><button class="secondary" onclick="hideCostOverview()" aria-label="Schließen">✕</button></div>
-    <div id="costOverviewContent"></div>
-  </div>
-</div>
-
 <div id="infoSettings" class="hidden" role="dialog" aria-modal="true" aria-labelledby="infoSettingsTitle" style="position:fixed;inset:0;z-index:1001;background:#0008;overflow:auto;padding:18px">
   <div class="panel" style="max-width:700px;margin:8vh auto;padding:18px">
-    <div class="row"><h2 id="infoSettingsTitle" style="margin:0">⚙️ Info/Settings</h2><button class="secondary" onclick="hideInfoSettings()" aria-label="Schließen">✕</button></div>
+    <div class="row"><h2 id="infoSettingsTitle" style="margin:0">⚙️ Info & Einstellungen</h2><button class="secondary" onclick="hideInfoSettings()" aria-label="Schließen">✕</button></div>
+
     <div class="panel" style="margin:14px 0 8px;padding:12px">
-      <label for="themeSelect" style="font-size:14px;color:var(--text)">🎨 Darstellung</label>
+      <div style="font-weight:700;margin-bottom:9px">Darstellung</div>
+      <label for="themeSelect" style="font-size:14px;color:var(--text)">🎨 Farbschema</label>
       <select id="themeSelect" onchange="setThemePreference(this.value)" aria-label="Darstellung auswählen" style="margin-top:8px;margin-bottom:0">
         <option value="light">Hell (Lightmode)</option>
         <option value="dark">Dunkel (Darkmode)</option>
@@ -635,23 +630,32 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
       </select>
       <div class="muted" style="margin-top:7px">Die Auswahl wird auf diesem Gerät gespeichert.</div>
     </div>
+
     <div class="panel" style="margin:8px 0;padding:12px">
+      <div style="font-weight:700;margin-bottom:9px">App-Verhalten</div>
       <div class="row" style="align-items:center">
         <label for="swipeUnlockToggle" style="font-size:14px;color:var(--text);margin:0">🚗 Beim Öffnen per Wischen entsperren</label>
         <input id="swipeUnlockToggle" type="checkbox" checked onchange="setSwipeUnlockPreference(this.checked)" style="width:22px;height:22px;accent-color:var(--blue)">
       </div>
       <div class="muted" style="margin-top:7px">Wenn ausgeschaltet, öffnet sich die App direkt ohne die Wisch-Entsperrung.</div>
     </div>
-    <div class="actions" style="margin-top:14px">
-      <button class="secondary" style="border-color:var(--red);color:var(--red)" onclick="openEmergencyPanel()">🚨 Notfall-Sperre / Cloud-Löschung</button>
-      <button class="secondary" onclick="hideInfoSettings();showCostOverview()">💶 Kostenübersicht</button>
-      <button class="secondary" onclick="backup()">🔐 Verschlüsseltes Backup erstellen</button>
-      <button class="secondary" onclick="chooseBackupFolder()">📁 Sicherungsordner festlegen</button>
-      <div id="backupFolderStatus" class="muted" style="margin-top:8px">Sicherungsordner: noch nicht festgelegt</div>
-      <button class="secondary" onclick="document.getElementById('importInput').click()">📥 Import</button>
-      <button class="secondary" onclick="showStorageInfo()">ℹ️ Speicherung</button>
+
+    <div class="panel" style="margin:8px 0;padding:12px">
+      <div style="font-weight:700;margin-bottom:9px">Datensicherung & Wiederherstellung</div>
+      <div class="actions" style="margin:0">
+        <button class="secondary" onclick="backup()">🔐 Verschlüsseltes Backup erstellen</button>
+        <button class="secondary" onclick="document.getElementById('importInput').click()">📥 Sicherung importieren</button>
+        <button class="secondary" onclick="chooseBackupFolder()">📁 Sicherungsordner festlegen</button>
+        <button class="secondary" onclick="showStorageInfo()">ℹ️ Speicherort & Datenspeicherung</button>
+      </div>
+      <div class="muted" style="margin-top:10px">Fahrzeugdaten werden in deinem privaten Supabase-Cloudspeicher gespeichert. Zusätzlich kannst du jederzeit eine verschlüsselte JSON-Sicherung erstellen. Bewahre das Sicherungspasswort sicher auf – es kann nicht wiederhergestellt werden.</div>
     </div>
-    <div class="muted" style="margin-top:10px">Fahrzeugdaten werden ausschließlich in deinem privaten Supabase-Cloudspeicher gespeichert. Erstelle regelmäßig zusätzlich eine verschlüsselte JSON-Sicherung. Bewahre das Passwort sicher auf: Es kann nicht wiederhergestellt werden.</div>
+
+    <div class="panel" style="margin:8px 0 0;padding:12px;border-color:var(--red)">
+      <div style="font-weight:700;margin-bottom:8px">Notfall</div>
+      <button class="secondary" style="width:100%;border-color:var(--red);color:var(--red)" onclick="openEmergencyPanel()">🚨 Notfallsperre / Cloud-Löschung</button>
+      <div class="muted" style="margin-top:8px">Nur im tatsächlichen Notfall verwenden. Aktiviert die zentrale Sperre und löscht persönliche Cloud-Daten.</div>
+    </div>
   </div>
 </div>
 
@@ -1141,19 +1145,8 @@ function setThemePreference(preference){
 }
 if(window.matchMedia){const themeMedia=window.matchMedia('(prefers-color-scheme: dark)');themeMedia.addEventListener?.('change',()=>{if(getThemePreference()==='auto')applyThemePreference('auto');});}
 applyThemePreference(getThemePreference());
-function showInfoSettings(){document.getElementById('infoSettings').classList.remove('hidden');document.getElementById('themeSelect').value=getThemePreference();document.getElementById('swipeUnlockToggle').checked=isSwipeUnlockEnabled();updateBackupFolderStatus();}
+function showInfoSettings(){document.getElementById('infoSettings').classList.remove('hidden');document.getElementById('themeSelect').value=getThemePreference();document.getElementById('swipeUnlockToggle').checked=isSwipeUnlockEnabled();}
 function hideInfoSettings(){document.getElementById('infoSettings').classList.add('hidden');}
-function showCostOverview(){
-  const modal=document.getElementById('costOverview');
-  const content=document.getElementById('costOverviewContent');
-  const vehicles=db.vehicles||[];
-  const maintenance=vehicles.reduce((sum,v)=>sum+(v.repairs||[]).reduce((a,r)=>a+num(r.cost),0)+(v.tires||[]).reduce((a,t)=>a+num(t.cost),0),0);
-  const fuel=vehicles.reduce((sum,v)=>sum+(v.fuelLogs||[]).reduce((a,r)=>a+num(r.price),0),0);
-  content.innerHTML=`<div class="mini-grid"><div class="mini-card">Wartung, Service & Reparaturen<b>${euro(maintenance)}</b></div><div class="mini-card">Tankkosten<b>${euro(fuel)}</b></div><div class="mini-card">Gesamtkosten erfasst<b>${euro(maintenance+fuel)}</b></div></div>
-  <h3>Je Fahrzeug</h3>${vehicles.length?vehicles.map(v=>{const m=(v.repairs||[]).reduce((a,r)=>a+num(r.cost),0)+(v.tires||[]).reduce((a,t)=>a+num(t.cost),0);const f=(v.fuelLogs||[]).reduce((a,r)=>a+num(r.price),0);return `<div class="item"><b>${esc(v.name||'Fahrzeug')} · ${esc(v.plate||'')}</b><div class="row"><span>Wartung, Service & Reparaturen</span><b>${euro(m)}</b></div><div class="row"><span>Tankkosten</span><b>${euro(f)}</b></div><div class="row"><span>Gesamt</span><b>${euro(m+f)}</b></div></div>`}).join(''):'<div class="empty">Noch keine Fahrzeuge vorhanden.</div>'}`;
-  modal.classList.remove('hidden');
-}
-function hideCostOverview(){document.getElementById('costOverview')?.classList.add('hidden');}
 function averageFuelConsumption(logs){
   const list=(logs||[]).filter(x=>num(x.km)>0&&num(x.liters)>0).slice().sort((a,b)=>num(a.km)-num(b.km));
   let previousFull=null,totalLiters=0,totalKm=0;
@@ -2164,7 +2157,6 @@ async function deleteVehicle(){
 const BACKUP_FOLDER_KEY='fuhrpark_backup_directory_handle_v1';
 async function idbGetKey(key){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
 async function idbPutKey(key,value){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(value,key);tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Speichern fehlgeschlagen.'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Speichern abgebrochen.'));};});}
-async function updateBackupFolderStatus(){const el=document.getElementById('backupFolderStatus');if(!el)return;try{const handle=await idbGetKey(BACKUP_FOLDER_KEY);el.textContent=handle?'Sicherungsordner: '+handle.name+' (gespeichert)':'Sicherungsordner: noch nicht festgelegt';}catch(e){el.textContent='Sicherungsordner: Status nicht verfügbar';}}
 async function chooseBackupFolder(){
   if(!window.isSecureContext){
     alert('Die Ordnerauswahl benötigt HTTPS oder einen anderen sicheren Browserkontext. Die verschlüsselte Sicherung kann weiterhin heruntergeladen werden.');
@@ -2197,7 +2189,6 @@ async function chooseBackupFolder(){
       try{permission=await handle.queryPermission({mode:'readwrite'});}catch(_){}
     }
     await idbPutKey(BACKUP_FOLDER_KEY,handle);
-    await updateBackupFolderStatus();
     if(permission==='granted'){
       alert('Sicherungsordner „'+handle.name+'“ wurde gespeichert und Schreibzugriff ist bestätigt.');
     }else{
