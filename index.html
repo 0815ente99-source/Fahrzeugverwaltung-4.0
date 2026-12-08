@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Fuhrpark">
-<title>Fuhrpark Cloud-Test v49</title>
+<title>Fuhrpark Cloud v54</title>
 <style>
 *{box-sizing:border-box}
 :root{--blue:#17324d;--bg:#f4f6f8;--card:#fff;--text:#17212b;--muted:#68747e;--line:#e5e9ed;--green:#18864b;--orange:#b56b00;--red:#b42318;color-scheme:light}
@@ -515,6 +515,23 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
   </div>
 </div>
 
+<div id="emergencyOverlay" role="dialog" aria-modal="true" aria-labelledby="emergencyTitle"
+     style="display:none;position:fixed;inset:0;z-index:100010;background:var(--bg);color:var(--text);align-items:center;justify-content:center;padding:22px;overflow:auto">
+  <div class="panel" style="width:min(100%,480px);padding:22px">
+    <h2 id="emergencyTitle" style="margin-top:0">🚨 Fuhrpark-Notfallmodus</h2>
+    <p id="emergencyMessage">Mit deinem Google-Konto angemeldet. Die Notfallsperre kann hier aktiviert werden.</p>
+    <div id="emergencyActivationArea">
+      <label for="emergencyPassword">32-stelliges Notfall-Passwort</label>
+      <input id="emergencyPassword" type="password" inputmode="text" autocomplete="off"
+             maxlength="32" minlength="32" placeholder="Notfall-Passwort eingeben">
+      <button id="emergencyActivateButton" type="button" style="background:var(--red);margin-top:10px"
+              onclick="activateEmergencyMode()">Notfallsperre aktivieren und Cloud-Daten löschen</button>
+    </div>
+    <button id="emergencyCloseButton" class="secondary" type="button"
+            style="margin-top:12px;width:100%" onclick="closeEmergencyPanel()">Abbrechen</button>
+  </div>
+</div>
+
 <header>
   <h1>🚗 Fahrzeugverwaltung</h1>
   <div class="sub">Dein Fuhrpark auf einen Blick <button id="logoutButton" class="secondary" style="float:right;min-height:30px;padding:4px 9px;font-size:12px;margin-top:-5px" onclick="cloudSignOut()">Abmelden</button></div>
@@ -626,6 +643,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
       <div class="muted" style="margin-top:7px">Wenn ausgeschaltet, öffnet sich die App direkt ohne die Wisch-Entsperrung.</div>
     </div>
     <div class="actions" style="margin-top:14px">
+      <button class="secondary" style="border-color:var(--red);color:var(--red)" onclick="openEmergencyPanel()">🚨 Notfall-Sperre / Cloud-Löschung</button>
       <button class="secondary" onclick="hideInfoSettings();showCostOverview()">💶 Kostenübersicht</button>
       <button class="secondary" onclick="backup()">🔐 Verschlüsseltes Backup erstellen</button>
       <button class="secondary" onclick="chooseBackupFolder()">📁 Sicherungsordner festlegen</button>
@@ -741,6 +759,126 @@ function enqueueCloudWritePayload(userId,payload) {
   cloudWriteQueue=task.catch(()=>{});
   return task;
 }
+// Notfallmodus: Status wird bei jedem Online-App-Start vor dem Laden der Fahrzeugdaten geprüft.
+// Der tatsächlich deployte Funktionsname enthält derzeit den Schreibfehler "emergeny".
+const EMERGENCY_FUNCTION_NAME = 'fuhrpark-emergeny';
+
+function showEmergencyLocked(message) {
+  const overlay=document.getElementById('emergencyOverlay');
+  const area=document.getElementById('emergencyActivationArea');
+  const close=document.getElementById('emergencyCloseButton');
+  const title=document.getElementById('emergencyTitle');
+  const msg=document.getElementById('emergencyMessage');
+  if(title)title.textContent='🚫 Fuhrpark gesperrt';
+  if(msg)msg.textContent=message || 'Die zentrale Notfallsperre ist aktiv. Der Zugriff auf die Fahrzeugverwaltung ist blockiert.';
+  if(area)area.style.display='none';
+  if(close)close.style.display='none';
+  if(overlay)overlay.style.display='flex';
+  const authGate=document.getElementById('cloudAuthGate');
+  if(authGate)authGate.style.display='none';
+  document.body.classList.remove('booting');
+}
+
+async function clearLocalFuhrparkForEmergency() {
+  // Entfernt nur den Fuhrpark-Datensatz und die alten Fuhrpark-LocalStorage-Einträge.
+  // Andere Browser-Einstellungen und der Backup-Ordnergriff bleiben erhalten.
+  await clearLegacyUserData();
+  db={vehicles:[]};
+  current=null;
+}
+
+async function checkEmergencyStatusBeforeLoading() {
+  const {data,error}=await cloudClient.functions.invoke(EMERGENCY_FUNCTION_NAME,{
+    body:{action:'status'}
+  });
+  if(error)throw new Error('Notfallstatus konnte nicht geprüft werden. Der Zugriff bleibt vorsorglich gesperrt. '+(error.message||''));
+  if(data?.locked===true){
+    let localMessage='Die zentrale Notfallsperre ist aktiv. Cloud-Zugriff ist blockiert.';
+    try{
+      await clearLocalFuhrparkForEmergency();
+      localMessage+=' Lokale Fuhrparkdaten auf diesem Gerät wurden entfernt.';
+    }catch(e){
+      localMessage+=' ACHTUNG: Lokale Daten konnten nicht vollständig entfernt werden. Bitte Website-Daten dieses Browsers manuell löschen.';
+      console.error('Lokale Notfalllöschung fehlgeschlagen:',e);
+    }
+    showEmergencyLocked(localMessage);
+    return true;
+  }
+  if(data?.locked!==false)throw new Error('Ungültige Antwort des Notfallstatus. Zugriff vorsorglich gesperrt.');
+  return false;
+}
+
+function openEmergencyPanel() {
+  hideInfoSettings();
+  const overlay=document.getElementById('emergencyOverlay');
+  const area=document.getElementById('emergencyActivationArea');
+  const close=document.getElementById('emergencyCloseButton');
+  const title=document.getElementById('emergencyTitle');
+  const msg=document.getElementById('emergencyMessage');
+  if(title)title.textContent='🚨 Fuhrpark-Notfallmodus';
+  if(msg)msg.textContent='Achtung: Die Aktivierung sperrt den Fuhrpark zentral, widerruft Sitzungen und löscht den persönlichen Cloud-Datensatz sowie Dateien im privaten Benutzerordner. Dieser Vorgang ist nicht rückgängig zu machen.';
+  if(area)area.style.display='block';
+  if(close)close.style.display='block';
+  const input=document.getElementById('emergencyPassword');
+  if(input)input.value='';
+  if(overlay)overlay.style.display='flex';
+}
+
+function closeEmergencyPanel() {
+  const overlay=document.getElementById('emergencyOverlay');
+  if(overlay)overlay.style.display='none';
+}
+
+async function activateEmergencyMode() {
+  const input=document.getElementById('emergencyPassword');
+  const button=document.getElementById('emergencyActivateButton');
+  const password=input?.value||'';
+  const msg=document.getElementById('emergencyMessage');
+  if(password.length!==32){
+    if(msg)msg.textContent='Bitte das vollständige 32-stellige Notfall-Passwort eingeben.';
+    return;
+  }
+  if(!confirm('LETZTE WARNUNG: Die Notfallsperre wird aktiviert. Cloud-Fahrzeugdaten und Dateien werden gelöscht. Fortfahren?'))return;
+  if(button){button.disabled=true;button.textContent='Notfallsperre wird aktiviert…';}
+  if(msg)msg.textContent='Notfallsperre wird aktiviert. Bitte das Fenster nicht schließen.';
+  try{
+    const {data,error}=await cloudClient.functions.invoke(EMERGENCY_FUNCTION_NAME,{
+      body:{action:'activate',password}
+    });
+    if(error){
+      // Ein Fehler kann nach bereits gesetzter Sperre auftreten (z. B. Teilfehler beim Löschen).
+      const status=await cloudClient.functions.invoke(EMERGENCY_FUNCTION_NAME,{body:{action:'status'}});
+      if(!status.error && status.data?.locked===true){
+        let text='Die zentrale Notfallsperre ist aktiv, aber mindestens ein Löschschritt muss geprüft werden. ';
+        try{await clearLocalFuhrparkForEmergency();text+='Lokale Fuhrparkdaten auf diesem Gerät wurden entfernt.';}
+        catch(e){text+='Lokale Löschung fehlgeschlagen; bitte Website-Daten manuell löschen.';console.error(e);}
+        showEmergencyLocked(text+' Bitte Supabase-Logs und Storage prüfen.');
+        return;
+      }
+      throw new Error(error.message||'Notfallfunktion fehlgeschlagen.');
+    }
+    if(data?.locked!==true)throw new Error('Die Funktion hat die Aktivierung nicht bestätigt.');
+    let text=data.message||'Notfallsperre aktiv.';
+    try{
+      await clearLocalFuhrparkForEmergency();
+      text+=' Lokale Fuhrparkdaten auf diesem Gerät wurden entfernt.';
+    }catch(e){
+      text+=' ACHTUNG: Lokale Löschung fehlgeschlagen. Bitte Website-Daten dieses Browsers manuell löschen.';
+      console.error(e);
+    }
+    cloudSyncEnabled=false;
+    try{await cloudClient.auth.signOut({scope:'local'});}catch(e){console.warn('Lokale Abmeldung nach Notfall:',e);}
+    cloudUser=null;
+    showEmergencyLocked(text);
+  }catch(e){
+    if(msg)msg.textContent='Fehler: '+(e.message||String(e))+' Die App wurde nicht freigegeben. Prüfe den Notfallstatus, bevor du es erneut versuchst.';
+    console.error('Notfallaktivierung fehlgeschlagen:',e);
+  }finally{
+    if(button){button.disabled=false;button.textContent='Notfallsperre aktivieren und Cloud-Daten löschen';}
+    if(input)input.value='';
+  }
+}
+
 async function cloudFinishApp() {
   if(cloudStartupFinished)return;
   cloudStartupFinished=true;
@@ -768,6 +906,8 @@ async function cloudStart() {
     if(sessionError)throw sessionError;
     if(!session){showCloudAuth();return;}
     cloudUser=session.user;
+    // Fail-closed: Ohne erfolgreiche Statusprüfung werden keine Fahrzeugdaten geladen.
+    if(await checkEmergencyStatusBeforeLoading())return;
     const cloudPayload=await cloudReadPayload(cloudUser.id);
     if(cloudPayload) {
       db=normalizeDB(cloudPayload);
@@ -2185,7 +2325,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=53', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=54', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
