@@ -914,15 +914,27 @@ async function cloudStart() {
     if(sessionError)throw sessionError;
     if(!session){showCloudAuth();return;}
     const savedActivity=Number(localStorage.getItem(LOCK_ACTIVITY_KEY)||0);
-    if(savedActivity && Date.now()-savedActivity>=CLOUD_IDLE_TIMEOUT) {
+    // Nach einer durch die Inaktivitätsregel ausgelösten Abmeldung gilt die nächste
+    // erfolgreiche Google-Anmeldung als neue Sitzung: alten Zeitstempel verwerfen.
+    let idleReauthPending=false;
+    try {
+      idleReauthPending=localStorage.getItem(IDLE_REAUTH_KEY)==='1';
+      if(idleReauthPending)localStorage.removeItem(IDLE_REAUTH_KEY);
+    } catch(_) {}
+    if(!idleReauthPending && savedActivity && Date.now()-savedActivity>=CLOUD_IDLE_TIMEOUT) {
+      try{localStorage.setItem(IDLE_REAUTH_KEY,'1');}catch(_){}
       await cloudClient.auth.signOut({scope:'local'});
       cloudUser=null;
       cloudSyncEnabled=false;
-      showCloudAuth('Du wurdest nach 60 Minuten Inaktivität automatisch von der Cloud abgemeldet. Bitte melde dich erneut an.');
+      showCloudAuth('Du wurdest nach 60 Minuten Inaktivität automatisch von der Cloud abgemeldet. Bitte melde dich erneut mit Google an.');
       return;
     }
-    if(savedActivity)lastUserActivity=savedActivity;
-    else {lastUserActivity=Date.now();try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}}
+    if(idleReauthPending || !savedActivity) {
+      lastUserActivity=Date.now();
+      try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}
+    } else {
+      lastUserActivity=savedActivity;
+    }
     cloudUser=session.user;
     // Fail-closed: Ohne erfolgreiche Statusprüfung werden keine Fahrzeugdaten geladen.
     if(await checkEmergencyStatusBeforeLoading())return;
@@ -980,6 +992,7 @@ const LOCK_TIMEOUT=30*60*1000;
 const CLOUD_IDLE_TIMEOUT=60*60*1000;
 const LOCK_ACTIVITY_KEY='fuhrpark_last_activity_v2';
 const LOCK_LOGOUT_KEY='fuhrpark_explicit_logout_v1';
+const IDLE_REAUTH_KEY='fuhrpark_idle_reauth_pending_v1';
 let lastUserActivity=Date.now();
 let appIsLocked=false;
 function showLock(){
@@ -1034,6 +1047,8 @@ async function checkCloudIdleLogout(){
   if(Date.now()-lastUserActivity<CLOUD_IDLE_TIMEOUT)return;
   cloudIdleLogoutInProgress=true;
   try{
+    // Merken, dass die folgende Google-Anmeldung den Inaktivitätszähler neu starten darf.
+    try{localStorage.setItem(IDLE_REAUTH_KEY,'1');}catch(_){}
     await cloudSignOut('Du wurdest nach 60 Minuten Inaktivität automatisch von der Cloud abgemeldet. Bitte melde dich erneut mit Google an.');
   }catch(error){
     cloudIdleLogoutInProgress=false;
