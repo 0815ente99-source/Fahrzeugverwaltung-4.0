@@ -59,3 +59,12 @@ Lokale Altbestände aus v44/v52 werden nur gelesen, wenn in der Cloud noch kein 
 Die Hintergrundprüfung von Terminen wurde deaktiviert, da sie eine dauerhafte lokale Kopie der Fahrzeugdaten voraussetzen würde. Termine werden geprüft, solange die App geöffnet ist.
 
 Wichtig: Die JavaScript-Syntax wurde geprüft. Ein vollständiger Live-Test mit dem Supabase-Projekt und allen Import-/Exportfällen ist vor dem Einsatz noch erforderlich. Vor dem Austausch bitte die vorhandene verschlüsselte JSON-Sicherung behalten.
+
+
+## Version 56 – automatische Cloud-Abmeldung
+
+- Nach 60 Minuten ohne Benutzeraktivität wird die Supabase-Sitzung dieses Browsers lokal abgemeldet.
+- Die lokale App-Sperre bleibt bei 30 Minuten bestehen.
+- Bei erneutem Aufruf wird eine abgelaufene Inaktivität vor dem Laden der Cloud-Fahrzeugdaten geprüft.
+- Aktivität in anderen geöffneten App-Tabs wird über den gemeinsamen Browser-Speicher berücksichtigt.
+- Die automatische Abmeldung widerruft nicht die Sitzungen anderer Geräte; sie meldet nur diesen Browser lokal ab.

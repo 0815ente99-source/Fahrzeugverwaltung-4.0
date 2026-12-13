@@ -638,6 +638,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
         <input id="swipeUnlockToggle" type="checkbox" checked onchange="setSwipeUnlockPreference(this.checked)" style="width:22px;height:22px;accent-color:var(--blue)">
       </div>
       <div class="muted" style="margin-top:7px">Wenn ausgeschaltet, öffnet sich die App direkt ohne die Wisch-Entsperrung.</div>
+      <div class="muted" style="margin-top:9px;padding-top:9px;border-top:1px solid var(--line)">🔐 Automatische Cloud-Abmeldung nach <strong>60 Minuten ohne Aktivität</strong>. Danach ist eine erneute Google-Anmeldung erforderlich. Die lokale App-Sperre greift bereits nach 30 Minuten.</div>
     </div>
 
     <div class="panel" style="margin:8px 0;padding:12px">
@@ -708,11 +709,14 @@ async function sendCloudGoogleLogin() {
   });
   if(error)throw error;
 }
-async function cloudSignOut() {
+async function cloudSignOut(message='Du wurdest abgemeldet.') {
   cloudSyncEnabled=false;
-  if(cloudClient)await cloudClient.auth.signOut();
+  if(cloudClient) {
+    const {error}=await cloudClient.auth.signOut({scope:'local'});
+    if(error)throw error;
+  }
   cloudUser=null;
-  showCloudAuth('Du wurdest abgemeldet.');
+  showCloudAuth(message);
 }
 const CLOUD_BACKUP_BUCKET='fuhrpark-private';
 const CLOUD_BACKUP_MARKER='__fuhrpark_storage_backup_v1';
@@ -909,6 +913,16 @@ async function cloudStart() {
     const {data:{session},error:sessionError}=await cloudClient.auth.getSession();
     if(sessionError)throw sessionError;
     if(!session){showCloudAuth();return;}
+    const savedActivity=Number(localStorage.getItem(LOCK_ACTIVITY_KEY)||0);
+    if(savedActivity && Date.now()-savedActivity>=CLOUD_IDLE_TIMEOUT) {
+      await cloudClient.auth.signOut({scope:'local'});
+      cloudUser=null;
+      cloudSyncEnabled=false;
+      showCloudAuth('Du wurdest nach 60 Minuten Inaktivität automatisch von der Cloud abgemeldet. Bitte melde dich erneut an.');
+      return;
+    }
+    if(savedActivity)lastUserActivity=savedActivity;
+    else {lastUserActivity=Date.now();try{localStorage.setItem(LOCK_ACTIVITY_KEY,String(lastUserActivity));}catch(_){}}
     cloudUser=session.user;
     // Fail-closed: Ohne erfolgreiche Statusprüfung werden keine Fahrzeugdaten geladen.
     if(await checkEmergencyStatusBeforeLoading())return;
@@ -963,6 +977,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // kein Ersatz für verschlüsselte Speicherung der Browserdaten.
 const LOCK_HASH_KEY='fuhrpark_pin_hash_v1';
 const LOCK_TIMEOUT=30*60*1000;
+const CLOUD_IDLE_TIMEOUT=60*60*1000;
 const LOCK_ACTIVITY_KEY='fuhrpark_last_activity_v2';
 const LOCK_LOGOUT_KEY='fuhrpark_explicit_logout_v1';
 let lastUserActivity=Date.now();
@@ -1004,14 +1019,34 @@ function logoutApp(){
   try{localStorage.setItem(LOCK_LOGOUT_KEY,'1');localStorage.removeItem(LOCK_ACTIVITY_KEY);}catch(_){}
   showLock(false);
 }
-['pointerdown','touchstart','keydown','input','change'].forEach(type=>{
+['pointerdown','touchstart','keydown','input','change','wheel','scroll'].forEach(type=>{
   document.addEventListener(type,noteUserActivity,{passive:true,capture:true});
 });
+window.addEventListener('storage',event=>{
+  if(event.key===LOCK_ACTIVITY_KEY && event.newValue) {
+    const stamp=Number(event.newValue);
+    if(Number.isFinite(stamp)&&stamp>lastUserActivity)lastUserActivity=stamp;
+  }
+});
+let cloudIdleLogoutInProgress=false;
+async function checkCloudIdleLogout(){
+  if(cloudIdleLogoutInProgress||!cloudClient||!cloudUser)return;
+  if(Date.now()-lastUserActivity<CLOUD_IDLE_TIMEOUT)return;
+  cloudIdleLogoutInProgress=true;
+  try{
+    await cloudSignOut('Du wurdest nach 60 Minuten Inaktivität automatisch von der Cloud abgemeldet. Bitte melde dich erneut mit Google an.');
+  }catch(error){
+    cloudIdleLogoutInProgress=false;
+    console.error('Automatische Cloud-Abmeldung fehlgeschlagen:',error);
+  }
+}
 setInterval(()=>{
   if(isSwipeUnlockEnabled()&&!appIsLocked && Date.now()-lastUserActivity>=LOCK_TIMEOUT)showLock(false);
+  checkCloudIdleLogout();
 },15000);
 document.addEventListener('visibilitychange',()=>{
   if(isSwipeUnlockEnabled()&&document.visibilityState==='visible' && !appIsLocked && Date.now()-lastUserActivity>=LOCK_TIMEOUT)showLock(false);
+  if(document.visibilityState==='visible')checkCloudIdleLogout();
 });
 window.addEventListener('pagehide',()=>{
   // Letzte Aktivität bleibt über Schließen/Neustart hinweg erhalten.
