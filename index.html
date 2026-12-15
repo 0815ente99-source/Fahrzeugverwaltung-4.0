@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f4f6f8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Fuhrpark">
-<title>Fuhrpark Cloud v54</title>
+<meta name="apple-mobile-web-app-title" content="Fuhrpark 2.0">
+<title>Fuhrpark 2.0</title>
 <style>
 *{box-sizing:border-box}
 :root{--blue:#17324d;--bg:#f4f6f8;--card:#fff;--text:#17212b;--muted:#68747e;--line:#e5e9ed;--green:#18864b;--orange:#b56b00;--red:#b42318;color-scheme:light}
@@ -620,6 +620,16 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
   <div class="panel" style="max-width:700px;margin:8vh auto;padding:18px">
     <div class="row"><h2 id="infoSettingsTitle" style="margin:0">⚙️ Info & Einstellungen</h2><button class="secondary" onclick="hideInfoSettings()" aria-label="Schließen">✕</button></div>
 
+    <div class="panel" style="margin:14px 0 8px;padding:12px" id="cloudSyncInfo">
+      <div style="font-weight:700;margin-bottom:9px">☁️ Cloud-Synchronisation</div>
+      <div class="row" style="align-items:center;justify-content:space-between;gap:10px">
+        <strong id="cloudSyncStatusText">Status wird geprüft …</strong>
+        <span id="cloudSyncStatusBadge" class="badge">Prüfung</span>
+      </div>
+      <div class="muted" id="cloudSyncLastText" style="margin-top:7px">Letzter erfolgreicher Abgleich: Noch nicht bekannt</div>
+      <div class="muted" id="cloudSyncDetail" style="margin-top:5px" aria-live="polite">Der Verbindungsstatus wird beim Öffnen der App aktualisiert.</div>
+    </div>
+
     <div class="panel" style="margin:14px 0 8px;padding:12px">
       <div style="font-weight:700;margin-bottom:9px">Darstellung</div>
       <label for="themeSelect" style="font-size:14px;color:var(--text)">🎨 Farbschema</label>
@@ -683,6 +693,48 @@ let cloudStartupFinished = false;
 // Cloud-Schreibvorgänge serialisieren, damit ältere Uploads keinen neueren Import überschreiben.
 let cloudWriteQueue = Promise.resolve();
 
+const CLOUD_SYNC_TIME_KEY='fuhrpark_cloud_last_sync_v58';
+let cloudSyncState='checking';
+let cloudSyncDetailText='Der Verbindungsstatus wird geprüft.';
+let cloudLastSyncAt=0;
+try{cloudLastSyncAt=Number(localStorage.getItem(CLOUD_SYNC_TIME_KEY)||0);}catch(_){}
+function formatCloudSyncTime(value){
+  if(!value)return 'Noch nicht bekannt';
+  try{return new Date(value).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});}catch(_){return 'Unbekannt';}
+}
+function setCloudSyncState(state,detail='',successfulAt=0){
+  cloudSyncState=state;
+  if(detail)cloudSyncDetailText=detail;
+  if(successfulAt){
+    cloudLastSyncAt=successfulAt;
+    try{localStorage.setItem(CLOUD_SYNC_TIME_KEY,String(successfulAt));}catch(_){}
+  }
+  const status=document.getElementById('cloudSyncStatusText');
+  const badge=document.getElementById('cloudSyncStatusBadge');
+  const last=document.getElementById('cloudSyncLastText');
+  const info=document.getElementById('cloudSyncDetail');
+  const labels={
+    checking:['Status wird geprüft …','Prüfung'],
+    syncing:['Änderungen werden übertragen …','Synchronisierung'],
+    synced:['Mit der Cloud synchronisiert','Verbunden'],
+    offline:['Keine Internetverbindung','Offline'],
+    error:['Synchronisierung fehlgeschlagen','Fehler'],
+    signedout:['Nicht angemeldet','Abgemeldet']
+  };
+  const entry=labels[state]||labels.checking;
+  if(status)status.textContent=entry[0];
+  if(badge){
+    badge.textContent=entry[1];
+    badge.style.background=state==='synced'?'#e7f6ec':state==='error'?'#fdebea':state==='offline'?'#eef1f4':state==='syncing'?'#fff3d8':'#eef1f4';
+    badge.style.color=state==='synced'?'#16713b':state==='error'?'#b42318':state==='syncing'?'#8a5700':'#52606d';
+  }
+  if(last)last.textContent='Letzter erfolgreicher Abgleich: '+formatCloudSyncTime(cloudLastSyncAt);
+  if(info)info.textContent=cloudSyncDetailText;
+}
+window.addEventListener('online',()=>{if(cloudSyncEnabled&&cloudUser)setCloudSyncState('synced','Internetverbindung wieder verfügbar.');});
+window.addEventListener('offline',()=>setCloudSyncState('offline','Gerät ist offline. Änderungen können derzeit nicht übertragen werden.'));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudSyncEnabled&&cloudUser&&navigator.onLine)setCloudSyncState('synced','Cloud-Verbindung ist angemeldet. Der letzte erfolgreiche Abgleich ist unten angegeben.');});
+
 function cloudAuthMessage(message, isError=false) {
   const el=document.getElementById('cloudAuthMessage');
   if(el){el.textContent=message;el.style.color=isError?'var(--red)':'var(--green)';}
@@ -711,6 +763,7 @@ async function sendCloudGoogleLogin() {
 }
 async function cloudSignOut(message='Du wurdest abgemeldet.') {
   cloudSyncEnabled=false;
+  setCloudSyncState('signedout','Du bist derzeit nicht mit der Cloud angemeldet.');
   if(cloudClient) {
     const {error}=await cloudClient.auth.signOut({scope:'local'});
     if(error)throw error;
@@ -760,12 +813,20 @@ async function cloudWritePayload(userId,payload) {
 function enqueueCloudWritePayload(userId,payload) {
   // Snapshot beim Einreihen erstellen, damit spätere Änderungen am db-Objekt den Auftrag nicht verändern.
   const snapshot=JSON.parse(JSON.stringify(payload));
+  setCloudSyncState('syncing','Änderungen werden sicher in deinen privaten Cloudspeicher übertragen.');
   const task=cloudWriteQueue.then(
     ()=>cloudWritePayload(userId,snapshot),
     ()=>cloudWritePayload(userId,snapshot)
   );
-  cloudWriteQueue=task.catch(()=>{});
-  return task;
+  const reportedTask=task.then(result=>{
+    setCloudSyncState('synced','Alle Änderungen wurden erfolgreich in der Cloud gespeichert.',Date.now());
+    return result;
+  }).catch(error=>{
+    setCloudSyncState(navigator.onLine?'error':'offline',error?.message||'Die Cloud-Übertragung ist fehlgeschlagen.');
+    throw error;
+  });
+  cloudWriteQueue=reportedTask.catch(()=>{});
+  return reportedTask;
 }
 // Notfallmodus: Status wird bei jedem Online-App-Start vor dem Laden der Fahrzeugdaten geprüft.
 // Der tatsächlich deployte Funktionsname enthält derzeit den Schreibfehler "emergeny".
@@ -942,6 +1003,7 @@ async function cloudStart() {
     if(cloudPayload) {
       db=normalizeDB(cloudPayload);
       cloudSyncEnabled=true;
+      setCloudSyncState('synced','Cloud-Daten erfolgreich geladen.',Date.now());
       try{await clearLegacyUserData();}catch(cleanError){console.warn('Alte lokale Fuhrpark-Kopie konnte nicht vollständig entfernt werden:',cleanError);alert('Deine Fuhrparkdaten sind in der Cloud geladen. Eine alte lokale Kopie konnte jedoch nicht vollständig entfernt werden. Bitte prüfe die Website-Daten dieses Browsers.');}
     } else {
       // Einmalige, ausdrücklich bestätigte Übernahme vorhandener Browserdaten.
@@ -1195,7 +1257,7 @@ function setThemePreference(preference){
 }
 if(window.matchMedia){const themeMedia=window.matchMedia('(prefers-color-scheme: dark)');themeMedia.addEventListener?.('change',()=>{if(getThemePreference()==='auto')applyThemePreference('auto');});}
 applyThemePreference(getThemePreference());
-function showInfoSettings(){document.getElementById('infoSettings').classList.remove('hidden');document.getElementById('themeSelect').value=getThemePreference();document.getElementById('swipeUnlockToggle').checked=isSwipeUnlockEnabled();}
+function showInfoSettings(){document.getElementById('infoSettings').classList.remove('hidden');document.getElementById('themeSelect').value=getThemePreference();document.getElementById('swipeUnlockToggle').checked=isSwipeUnlockEnabled();if(!navigator.onLine)setCloudSyncState('offline','Gerät ist offline.');else if(!cloudUser)setCloudSyncState('signedout','Keine aktive Google-Cloud-Sitzung.');else if(cloudSyncState==='checking')setCloudSyncState(cloudSyncEnabled?'synced':'checking',cloudSyncEnabled?'Cloud-Sitzung ist aktiv.':'Cloud-Verbindung wird geprüft.');}
 function hideInfoSettings(){document.getElementById('infoSettings').classList.add('hidden');}
 function averageFuelConsumption(logs){
   const list=(logs||[]).filter(x=>num(x.km)>0&&num(x.liters)>0).slice().sort((a,b)=>num(a.km)-num(b.km));

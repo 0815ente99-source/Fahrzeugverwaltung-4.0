@@ -1,7 +1,7 @@
 {
-  "name": "Fahrzeugverwaltung",
-  "short_name": "Fuhrpark",
-  "description": "Fahrzeugverwaltung für Autos und Motorräder",
+  "name": "Fuhrpark 2.0",
+  "short_name": "Fuhrpark 2.0",
+  "description": "Fuhrparkverwaltung mit Cloud-Synchronisation",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

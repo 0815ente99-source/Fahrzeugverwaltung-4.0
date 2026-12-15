@@ -1,4 +1,4 @@
-const CACHE='fuhrpark-cloud-test-v57';
+const CACHE='fuhrpark-cloud-test-v58';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install',event=>{
