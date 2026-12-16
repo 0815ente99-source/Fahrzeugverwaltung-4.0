@@ -1,5 +1,13 @@
-Icon-Fix 58.2:
-- Dediziertes Apple Home-Screen-Icon: apple-touch-icon-v58.png (180x180)
-- Eigene, neu benannte PWA-Icons für 192/512 Pixel
-- Manifest, HTML-Icon-Verweise und Service-Worker-Cache aktualisiert
-- Für iPhone/iPad: alte Home-Bildschirm-Verknüpfung entfernen, veröffentlichte Website neu laden und erneut zum Home-Bildschirm hinzufügen.
+Icon- und Cache-Hinweise – Fuhrpark 2.0 Version 58.2
+
+Aktive Dateien:
+- apple-touch-icon-v58.png (180 × 180)
+- favicon-v58.png
+- icon-192-v58-iosfix.png (192 × 192)
+- icon-512-v58-iosfix.png (512 × 512)
+
+Die HTML-Datei und das Web-App-Manifest verweisen auf diese versionierten Dateien.
+Der Service Worker verwendet den Cache-Namen fuhrpark-cloud-test-v58-iosiconfix.
+
+Nach dem Update auf iPhone/iPad die alte Home-Bildschirm-Verknüpfung entfernen,
+die Website in Safari neu laden und die App erneut zum Home-Bildschirm hinzufügen.

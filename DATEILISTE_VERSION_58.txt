@@ -1,0 +1,7 @@
+Fuhrpark 2.0 – GitHub-Paket Version 58.2
+
+Alle Dateien aus diesem Paket gehören direkt in das Hauptverzeichnis des GitHub-Repositorys.
+index.html, manifest.webmanifest und sw.js müssen auf derselben Ebene liegen.
+Aktive Icons: apple-touch-icon-v58.png, favicon-v58.png, icon-192-v58-iosfix.png, icon-512-v58-iosfix.png.
+icon-192.png bleibt vorsorglich erhalten.
+Dieses Paket ändert keine Supabase-Daten.

@@ -1,3 +1,5 @@
+> **Historische Dokumentation:** Diese Datei beschreibt einen früheren Entwicklungs-/Teststand. Für den aktuellen Veröffentlichungsstand gilt `README.md` und `README_VERSION_58.md`.
+
 # Fuhrpark-App Cloud-Test v49
 
 Diese Testversion basiert auf der unveränderten Originalversion v44.
