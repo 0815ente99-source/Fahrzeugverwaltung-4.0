@@ -1,0 +1,5 @@
+Icon-Fix 58.2:
+- Dediziertes Apple Home-Screen-Icon: apple-touch-icon-v58.png (180x180)
+- Eigene, neu benannte PWA-Icons für 192/512 Pixel
+- Manifest, HTML-Icon-Verweise und Service-Worker-Cache aktualisiert
+- Für iPhone/iPad: alte Home-Bildschirm-Verknüpfung entfernen, veröffentlichte Website neu laden und erneut zum Home-Bildschirm hinzufügen.

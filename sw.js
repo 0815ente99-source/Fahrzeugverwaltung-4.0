@@ -1,5 +1,5 @@
-const CACHE='fuhrpark-cloud-test-v58-icon2';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192-v58.png','./icon-512-v58.png'];
+const CACHE='fuhrpark-cloud-test-v58-iosiconfix';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./apple-touch-icon-v58.png','./icon-192-v58-iosfix.png','./icon-512-v58-iosfix.png','./favicon-v58.png'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(

@@ -193,9 +193,9 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 #cloudAuthMessage{font-size:14px;white-space:pre-wrap;margin-top:12px}
 
 </style>
-<link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192-v58.png">
-<link rel="apple-touch-icon" href="./icon-192-v58.png">
+<link rel="manifest" href="./manifest.webmanifest?v=58.2">
+<link rel="icon" type="image/png" sizes="64x64" href="./favicon-v58.png?v=58.2">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-v58.png?v=58.2">
 
 <style>
 /* Mobile calendar layout: visible separate cards with spacing and left accent */
@@ -1691,8 +1691,8 @@ async function checkAppointmentNotifications(){
       const body=(v.name||'Fahrzeug')+(v.plate?' · '+v.plate:'')+' — '+(days===0?'Heute fällig':days===1?'Morgen fällig':'in '+days+' Tagen fällig')+(r.note?' · '+r.note:'');
       try{
         const registration=('serviceWorker' in navigator)?await navigator.serviceWorker.ready:null;
-        if(registration && registration.showNotification){await registration.showNotification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192.png',tag:key});}
-        else{new Notification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192.png'});}
+        if(registration && registration.showNotification){await registration.showNotification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192-v58-iosfix.png',tag:key});}
+        else{new Notification('Fahrzeugtermin: '+(r.title||'Termin'),{body,icon:'./icon-192-v58-iosfix.png'});}
         localStorage.setItem(key,'1');
       }catch(e){console.warn('Benachrichtigung konnte nicht angezeigt werden',e);}
     }
