@@ -194,8 +194,8 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192-v58.png">
+<link rel="apple-touch-icon" href="./icon-192-v58.png">
 
 <style>
 /* Mobile calendar layout: visible separate cards with spacing and left accent */
@@ -2428,7 +2428,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=54', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=58', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
