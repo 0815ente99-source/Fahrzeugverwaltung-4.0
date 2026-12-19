@@ -1890,9 +1890,10 @@ async function saveVehicle(){
 function addRepair(){
   const v=current;
   document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">Service / Reparatur</div>
-  <label>Datum</label><input id="r_date" type="date" value="${localDateKey()}">
+  <label>Datum</label><input id="r_date" type="date" value="${localDateKey()}" onchange="updateTuvPreview()">
   <label>Kilometerstand</label><input id="r_km" inputmode="numeric" value="${esc(v.km)}">
   <label>Art</label><select id="r_type" onchange="toggleServiceFields()"><option>Service</option><option>Ölwechsel</option><option>Filterwechsel</option><option>Inspektion</option><option>Reparatur</option><option>Reifen</option><option>TÜV</option><option>Unfall</option><option>Sonstiges</option></select>
+  <div id="tuvDuePreview" class="muted hidden">Neues TÜV-Fälligkeitsdatum: <b id="r_tuvDueText"></b> (24 Monate nach dem Prüftermin)</div>
   <div id="oilFields" class="hidden"><label>Ölmenge (Liter)</label><input id="r_oilAmount" inputmode="decimal" placeholder="z. B. 4,5"><label>Ölsorte / Viskosität / Freigabe</label><input id="r_oilType" placeholder="z. B. 5W-30"><label class="entry-form-check"><input type="checkbox" id="r_filterOil"> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer (optional)</label><input id="r_oilFilter" placeholder="Hersteller und Teilenummer"></div>
   <div id="filterFields" class="hidden"><label>Filter auswählen (Mehrfachauswahl möglich)</label><label class="entry-form-check"><input type="checkbox" id="r_filterAir"> Luftfilter</label><label class="entry-form-check"><input type="checkbox" id="r_filterCabin"> Innenraumfilter</label><label class="entry-form-check"><input type="checkbox" id="r_filterFuel"> Kraftstofffilter</label><label>Filter-Teilenummern / Hersteller (optional)</label><input id="r_filterParts" placeholder="z. B. Luftfilter: …"></div>
   <label>Wiederholung nach Kilometern (optional)</label><input id="r_repeatKm" inputmode="numeric" placeholder="z. B. 15000">
@@ -1904,19 +1905,40 @@ function addRepair(){
   <button onclick="saveRepair()">Speichern</button> <button class="secondary" onclick="renderDetail()">Abbrechen</button></div>`;
   toggleServiceFields();
 }
+function calculateTuvDueDate(serviceDate){
+  if(!serviceDate)return '';
+  const d=new Date(serviceDate+'T12:00:00');
+  if(Number.isNaN(d.getTime()))return '';
+  const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+24);
+  d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+  return localDateKey(d);
+}
+function updateTuvPreview(){
+  const isTuv=document.getElementById('r_type')?.value==='TÜV';
+  const due=calculateTuvDueDate(document.getElementById('r_date')?.value||'');
+  const box=document.getElementById('tuvDuePreview'),text=document.getElementById('r_tuvDueText');
+  if(box)box.classList.toggle('hidden',!isTuv);
+  if(text)text.textContent=due?formatDateDE(due):'Bitte Prüftermin auswählen';
+}
+function applyLatestTuvDate(v){
+  const latest=(v.repairs||[]).filter(r=>r.type==='TÜV'&&r.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+  if(latest){latest.tuvDueDate=latest.tuvDueDate||calculateTuvDueDate(latest.date);v.tuv=latest.tuvDueDate;}
+}
 function toggleServiceFields(){
   const type=document.getElementById('r_type')?.value;
   document.getElementById('oilFields')?.classList.toggle('hidden',type!=='Ölwechsel');
   document.getElementById('filterFields')?.classList.toggle('hidden',type!=='Filterwechsel');
+  updateTuvPreview();
 }
 async function saveRepair(){
   const v=current;
   v.repairs=v.repairs||[];
   const type=document.getElementById('r_type').value;
-  const entry={date:document.getElementById('r_date').value,km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,repeatKm:document.getElementById('r_repeatKm').value,repeatMonths:document.getElementById('r_repeatMonths').value,oilAmount:type==='Ölwechsel'?document.getElementById('r_oilAmount').value:'',oilType:type==='Ölwechsel'?document.getElementById('r_oilType').value:'',oilFilter:type==='Ölwechsel'?document.getElementById('r_oilFilter').value:'',oilFilterChanged:type==='Ölwechsel'&&!!document.getElementById('r_filterOil')?.checked,filters:type==='Filterwechsel'?['Luftfilter','Innenraumfilter','Kraftstofffilter'].filter((x,i)=>document.getElementById(['r_filterAir','r_filterCabin','r_filterFuel'][i])?.checked):[],filterParts:type==='Filterwechsel'?document.getElementById('r_filterParts').value:''};
+  const entry={date:document.getElementById('r_date').value,tuvDueDate:type==='TÜV'?calculateTuvDueDate(document.getElementById('r_date').value):'',km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,repeatKm:document.getElementById('r_repeatKm').value,repeatMonths:document.getElementById('r_repeatMonths').value,oilAmount:type==='Ölwechsel'?document.getElementById('r_oilAmount').value:'',oilType:type==='Ölwechsel'?document.getElementById('r_oilType').value:'',oilFilter:type==='Ölwechsel'?document.getElementById('r_oilFilter').value:'',oilFilterChanged:type==='Ölwechsel'&&!!document.getElementById('r_filterOil')?.checked,filters:type==='Filterwechsel'?['Luftfilter','Innenraumfilter','Kraftstofffilter'].filter((x,i)=>document.getElementById(['r_filterAir','r_filterCabin','r_filterFuel'][i])?.checked):[],filterParts:type==='Filterwechsel'?document.getElementById('r_filterParts').value:''};
   v.repairs.push(entry);
   const oldKm=num(v.km);v.km=document.getElementById('r_km').value;if(num(v.km)!==oldKm)v.kmReferenceDate=entry.date||localDateKey();
   if(num(v.km)>0&&num(v.km)!==oldKm){v.kmHistory=v.kmHistory||[];v.kmHistory.push({date:entry.date,km:String(v.km),note:'Bei Service/Reparatur erfasst'});}
+  if(type==='TÜV'&&entry.tuvDueDate)v.tuv=entry.tuvDueDate;
   logHistory('Service/Reparatur hinzugefügt',`${entry.type} · ${entry.date} · ${euro(entry.cost)}`);
   syncAutomaticServiceAppointments();
   if(await save())renderDetail();
@@ -1925,20 +1947,23 @@ function editRepair(index){
   const v=current, r=(v.repairs||[])[index];
   if(!r)return;
   document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">Service / Reparatur bearbeiten</div>
-  <label>Datum</label><input id="r_date" type="date" value="${esc(r.date||'')}">
+  <label>Datum</label><input id="r_date" type="date" value="${esc(r.date||'')}" onchange="updateTuvPreview()">
   <label>Kilometerstand</label><input id="r_km" inputmode="numeric" value="${esc(r.km??v.km??'')}">
-  <label>Art</label><select id="r_type">${['Service','Ölwechsel','Filterwechsel','Inspektion','Reparatur','Reifen','TÜV','Unfall','Sonstiges'].map(x=>`<option ${r.type===x?'selected':''}>${x}</option>`).join('')}</select><label>Ölmenge (Liter)</label><input id="r_oilAmount" value="${esc(r.oilAmount||'')}"><label>Ölsorte / Viskosität</label><input id="r_oilType" value="${esc(r.oilType||'')}"><label class="entry-form-check"><input type="checkbox" id="r_oilFilterChanged" ${r.oilFilterChanged?'checked':''}> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer</label><input id="r_oilFilter" value="${esc(r.oilFilter||'')}"><label>Filterarten (Komma getrennt, ohne Ölfilter)</label><input id="r_filters" value="${esc((r.filters||[]).join(', '))}"><label>Filter-Teilenummern / Hersteller</label><input id="r_filterParts" value="${esc(r.filterParts||'')}"><label>Wiederholung nach Kilometern</label><input id="r_repeatKm" value="${esc(r.repeatKm||'')}" inputmode="numeric"><label>Wiederholung nach Monaten</label><select id="r_repeatMonths">${[0,3,6,12,18,24,36].map(n=>`<option value="${n}" ${Number(r.repeatMonths||0)===n?'selected':''}>${n===0?'Kein Zeitintervall':n+' Monate'}</option>`).join('')}</select>
+  <label>Art</label><select id="r_type" onchange="toggleServiceFields()">${['Service','Ölwechsel','Filterwechsel','Inspektion','Reparatur','Reifen','TÜV','Unfall','Sonstiges'].map(x=>`<option ${r.type===x?'selected':''}>${x}</option>`).join('')}</select><div id="tuvDuePreview" class="muted hidden">Neues TÜV-Fälligkeitsdatum: <b id="r_tuvDueText"></b> (24 Monate nach dem Prüftermin)</div><label>Ölmenge (Liter)</label><input id="r_oilAmount" value="${esc(r.oilAmount||'')}"><label>Ölsorte / Viskosität</label><input id="r_oilType" value="${esc(r.oilType||'')}"><label class="entry-form-check"><input type="checkbox" id="r_oilFilterChanged" ${r.oilFilterChanged?'checked':''}> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer</label><input id="r_oilFilter" value="${esc(r.oilFilter||'')}"><label>Filterarten (Komma getrennt, ohne Ölfilter)</label><input id="r_filters" value="${esc((r.filters||[]).join(', '))}"><label>Filter-Teilenummern / Hersteller</label><input id="r_filterParts" value="${esc(r.filterParts||'')}"><label>Wiederholung nach Kilometern</label><input id="r_repeatKm" value="${esc(r.repeatKm||'')}" inputmode="numeric"><label>Wiederholung nach Monaten</label><select id="r_repeatMonths">${[0,3,6,12,18,24,36].map(n=>`<option value="${n}" ${Number(r.repeatMonths||0)===n?'selected':''}>${n===0?'Kein Zeitintervall':n+' Monate'}</option>`).join('')}</select>
   <label>Was wurde gemacht?</label><textarea id="r_note" rows="4">${esc(r.note||'')}</textarea>
   <label>Werkstatt</label><input id="r_workshop" value="${esc(r.workshop||'')}">
   <label>Kosten brutto (€)</label><input id="r_cost" inputmode="decimal" value="${esc(r.cost??'')}">
   <button onclick="updateRepair(${index})">Speichern</button> <button class="secondary" onclick="renderDetail()">Abbrechen</button></div>`;
+  toggleServiceFields();
 }
 async function updateRepair(index){
   const v=current;
   if(!v?.repairs?.[index])return;
   const before=v.repairs[index];
   const type=document.getElementById('r_type').value;
-  v.repairs[index]={...before,date:document.getElementById('r_date').value,km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,oilAmount:document.getElementById('r_oilAmount')?.value||'',oilType:document.getElementById('r_oilType')?.value||'',oilFilter:document.getElementById('r_oilFilter')?.value||'',oilFilterChanged:!!document.getElementById('r_oilFilterChanged')?.checked,filters:(document.getElementById('r_filters')?.value||'').split(',').map(x=>x.trim()).filter(x=>x&&x!=='Ölfilter'),filterParts:document.getElementById('r_filterParts')?.value||'',repeatKm:document.getElementById('r_repeatKm')?.value||'',repeatMonths:document.getElementById('r_repeatMonths')?.value||'0'};
+  const updatedDate=document.getElementById('r_date').value;
+  v.repairs[index]={...before,date:updatedDate,tuvDueDate:type==='TÜV'?calculateTuvDueDate(updatedDate):'',km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,oilAmount:document.getElementById('r_oilAmount')?.value||'',oilType:document.getElementById('r_oilType')?.value||'',oilFilter:document.getElementById('r_oilFilter')?.value||'',oilFilterChanged:!!document.getElementById('r_oilFilterChanged')?.checked,filters:(document.getElementById('r_filters')?.value||'').split(',').map(x=>x.trim()).filter(x=>x&&x!=='Ölfilter'),filterParts:document.getElementById('r_filterParts')?.value||'',repeatKm:document.getElementById('r_repeatKm')?.value||'',repeatMonths:document.getElementById('r_repeatMonths')?.value||'0'};
+  applyLatestTuvDate(v);
   v.km=document.getElementById('r_km').value;v.kmReferenceDate=localDateKey();logHistory('Service/Reparatur bearbeitet',`${before.type||'Eintrag'} · ${v.repairs[index].date}`);
   syncAutomaticServiceAppointments();
   if(await save())renderDetail();

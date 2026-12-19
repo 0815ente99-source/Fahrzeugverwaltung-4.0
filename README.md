@@ -1,57 +1,73 @@
-# Fuhrpark 2.0
+# Fahrzeugverwaltung
 
-Installierbare Web-App (PWA) zur Verwaltung eines persönlichen Fuhrparks. Die Anwendung wird über GitHub Pages bereitgestellt und verwendet Supabase für die angemeldete Cloud-Speicherung.
+Mobile PWA zur lokalen Verwaltung von Autos und Motorrädern. Fahrzeugdaten und Medien werden auf dem Gerät im Browser gespeichert (IndexedDB); es gibt keinen automatischen Cloud-Server.
 
-## Bereitstellung auf GitHub Pages
+## Funktionen
+- Fahrzeugtyp: Auto oder Motorrad
+- KBA-Nummer (HSN / TSN), Kennzeichen, Marke/Modell, Baujahr, FIN/VIN
+- Sortierung: zuletzt geänderte Fahrzeuge zuerst
+- Wartungsampel anhand von TÜV, offenen Erinnerungen und erfasster Reifentiefe
+- Service und Reparaturen mit Kosten
+- Kilometerstand-Verlauf und Fahrzeughistorie
+- Tankbuch mit Liter, Kosten, Preis je Liter und Volltank-Markierung
+- Reifenverwaltung mit Saison, Größe, DOT, Profiltiefe, Status und Kosten
+- Dokumentenverwaltung mit Kategorie, Notiz und optionalem Ablaufdatum
+- Fotos per Kamera/Galerie und Fotovergrößerung
+- Termine bearbeiten, nach offen/demnächst/überfällig/erledigt filtern, mit Vorlauf-Erinnerung und Kalenderexport (.ics)
+- Systembenachrichtigungen mit Service Worker, sofern Browserberechtigung erteilt und App aktiv/geöffnet ist
+- CSV-Bericht pro Fahrzeug und für den gesamten Fuhrpark
+- Druckbericht pro Fahrzeug, im Druckdialog als PDF speicherbar
+- JSON-Sicherung und Import
+- Offline-Nutzung nach dem ersten Laden
 
-1. Im Repository den Branch `main` und den Ordner `/(root)` unter **Settings → Pages** auswählen.
-2. Die Dateien dieses Pakets direkt in das Hauptverzeichnis des Repositorys hochladen (nicht den übergeordneten ZIP-Ordner als Unterordner ablegen).
-3. Beim Hochladen vorhandene Dateien ersetzen und neue Dateien hinzufügen. Die App-Einstiegsdatei muss `index.html` direkt im Repository-Hauptverzeichnis sein.
-4. Unter **Settings → Pages** prüfen, dass GitHub Pages veröffentlicht ist.
-5. Die GitHub-Pages-Adresse in Safari/Chrome öffnen und die App bei Bedarf erneut zum Home-Bildschirm hinzufügen.
+Hinweis: Ohne zusätzlichen Push-Dienst sind Erinnerungen bei vollständig geschlossener App nicht zuverlässig garantiert.
 
-## Anmeldung und Cloud
+## Datensicherheit
+- Beim ersten Laden werden vorhandene lokale Daten aus dem alten Speicher in IndexedDB übernommen, bevor der alte Eintrag entfernt wird.
+- Keine App kann Datenverlust absolut ausschließen: regelmäßig JSON-Sicherungen außerhalb des Browsers speichern.
+- Browser-/Website-Daten nicht löschen, solange keine aktuelle Sicherung vorliegt.
+- Historieneinträge werden für neue Aktionen erstellt; alte Aktionen können nicht rückwirkend rekonstruiert werden.
 
-- Die Anmeldung erfolgt über den in der App eingerichteten Supabase-/Google-Anmeldeablauf.
-- Die Fahrzeugdaten und zugehörigen Medien werden über die bestehende Supabase-Cloud-Anbindung verwaltet.
-- Die Zugriffsrechte werden serverseitig durch die vorhandenen Supabase-RLS- und Storage-Regeln begrenzt.
-- Diese Dateien ändern weder Supabase-Tabellen noch Benutzer, Zugangsdaten, Edge Functions oder gespeicherte Cloud-Daten.
+## GitHub Pages
+Repository auf GitHub hochladen und unter **Settings → Pages** den Branch `main` und `/ (root)` aktivieren. Danach die erzeugte Pages-Adresse auf Android/Chrome öffnen und über **⋮ → App installieren** zum Startbildschirm hinzufügen.
 
-## Version 58
 
-- Anzeigename: **Fuhrpark 2.0**
-- Synchronisationsinformationen befinden sich im Bereich **Info & Einstellungen**, nicht auf dem Startbildschirm.
-- Die Anzeige informiert über Anmeldestatus, laufende Synchronisierung, letzte erfolgreiche Synchronisierung sowie Offline-/Fehlerzustände.
-- Für iPhone/iPad sind ein eigenes `apple-touch-icon-v58.png` und versionierte PWA-Icons eingebunden.
-- Der Service-Worker verwendet einen neuen Cache-Namen, damit die aktualisierten App-Dateien geladen werden.
+## Update v41 – TÜV-Termine und Fahrzeugdaten
 
-## Aktive Icon-Dateien
+- TÜV-Daten werden beim Laden und Speichern als automatisch synchronisierter Termin in der bestehenden Erinnerungs-/Terminliste geführt.
+- Überfällige TÜV-Daten erscheinen damit in derselben Terminübersicht wie andere Erinnerungen; ein erledigter TÜV-Termin bleibt erledigt, bis sich das TÜV-Datum ändert.
+- Fahrzeugdetails zeigen jetzt auch Baujahr, Erstzulassung, Marke/Modell, Leistung, Hubraum, Kraftstoffart, Kennzeichen, KBA, FIN, TÜV, Monatsfahrleistung und einen klar als Schätzung markierten hochgerechneten Kilometerstand.
+- Erstzulassung kann in den Fahrzeug-Stammdaten bearbeitet werden.
+- App-Sperre und Hintergrundbenachrichtigungslogik wurden nicht verändert. Der Service-Worker-Cache wurde lediglich versioniert, damit die aktualisierte App-Datei geladen wird.
 
-- `apple-touch-icon-v58.png` – iPhone/iPad Home-Bildschirm
-- `favicon-v58.png` – Browser-Tab/Favorit
-- `icon-192-v58-iosfix.png` – PWA-Icon 192 × 192
-- `icon-512-v58-iosfix.png` – PWA-Icon 512 × 512
-- `icon-192.png` – ältere/kompatible Icon-Datei; bleibt vorsorglich im Paket
 
-Die veralteten Zwischenstände `icon-192-v58.png`, `icon-512-v58.png` und `icon-512.png` sind in diesem Paket nicht mehr enthalten. Die HTML-Datei und das Manifest verweisen auf die aktiven Version-58-Dateien.
+## Testversion v52 – Google-Anmeldung
 
-## iPhone-/iPad-Icon aktualisieren
+- Ergänzt die Schaltfläche „Mit Google anmelden“ über Supabase OAuth.
+- Magic-Link-Anmeldung bleibt vorerst als Rückfallmöglichkeit erhalten.
+- OAuth-Weiterleitung führt zurück auf die aktuelle GitHub-Pages-App-URL.
+- Supabase-Cloud-Datenmodell, RLS und Speicherroutinen wurden nicht geändert.
+- Nach dem Google-Login muss in Supabase geprüft werden, dass die Anmeldung dem bestehenden Benutzer zugeordnet wurde. Bei unerwarteter neuer Benutzer-ID nicht fortfahren und keine Daten löschen.
 
-iOS kann ein bereits installiertes Home-Bildschirm-Icon zwischenspeichern. Nach Veröffentlichung des Updates:
 
-1. Alte Fuhrpark-Verknüpfung vom Home-Bildschirm entfernen.
-2. Die Website in Safari neu öffnen und vollständig neu laden.
-3. Über **Teilen → Zum Home-Bildschirm** erneut hinzufügen.
+## Version 53 – Cloud-only Fuhrparkdaten
 
-Wenn weiterhin das alte Symbol erscheint, Safari schließen und erneut öffnen; gegebenenfalls etwas warten, bis GitHub Pages und iOS den neuen Stand übernommen haben.
+Ab v53 werden Fahrzeugdaten, Fotos, Dokumente, Wartungen und weitere persönliche Fuhrpark-Inhalte nicht mehr dauerhaft in IndexedDB oder localStorage geschrieben. Änderungen werden direkt über die authentifizierte Supabase-Verbindung in den privaten Storage hochgeladen; die Datenbanktabelle enthält den Verweis auf die jeweils aktuelle JSON-Datei.
 
-## Datensicherung und Sicherheit
+Lokale Altbestände aus v44/v52 werden nur gelesen, wenn in der Cloud noch kein Bestand existiert. Nach erfolgreicher Übernahme wird der alte Fuhrpark-Datensatz aus IndexedDB und die bisherigen Fuhrpark-JSON-Schlüssel aus localStorage entfernt. App-Dateien, Service-Worker-Cache, Google-Anmeldesitzung und technische Einstellungen bleiben lokal.
 
-- Die verschlüsselte JSON-Sicherung weiterhin regelmäßig exportieren und außerhalb des Browsers aufbewahren.
-- Vor dem Löschen von Website-Daten oder dem Entfernen lokaler App-Daten prüfen, dass eine aktuelle Sicherung vorhanden ist.
-- Die Notfallsperre ist eine serverseitige Funktion der bestehenden Supabase-Konfiguration. Änderungen an dieser Funktion sind nicht Bestandteil dieses Datei-Updates.
-- Erinnerungen/Benachrichtigungen hängen von Browserberechtigungen und den Einschränkungen des jeweiligen Betriebssystems ab. Eine zuverlässige Zustellung bei vollständig geschlossener App wird nicht zugesichert.
+Die Hintergrundprüfung von Terminen wurde deaktiviert, da sie eine dauerhafte lokale Kopie der Fahrzeugdaten voraussetzen würde. Termine werden geprüft, solange die App geöffnet ist.
 
-## Update-Hinweis
+Wichtig: Die JavaScript-Syntax wurde geprüft. Ein vollständiger Live-Test mit dem Supabase-Projekt und allen Import-/Exportfällen ist vor dem Einsatz noch erforderlich. Vor dem Austausch bitte die vorhandene verschlüsselte JSON-Sicherung behalten.
 
-Dieses Paket aktualisiert ausschließlich die statischen GitHub-Pages-Dateien und Dokumentationen. Es führt keine Datenmigration durch und löscht keine Fahrzeugdaten in Supabase.
+
+## Version 56 – automatische Cloud-Abmeldung
+
+- Nach 60 Minuten ohne Benutzeraktivität wird die Supabase-Sitzung dieses Browsers lokal abgemeldet.
+- Die lokale App-Sperre bleibt bei 30 Minuten bestehen.
+- Bei erneutem Aufruf wird eine abgelaufene Inaktivität vor dem Laden der Cloud-Fahrzeugdaten geprüft.
+- Aktivität in anderen geöffneten App-Tabs wird über den gemeinsamen Browser-Speicher berücksichtigt.
+- Die automatische Abmeldung widerruft nicht die Sitzungen anderer Geräte; sie meldet nur diesen Browser lokal ab.
+
+## TÜV-Datum bei Serviceeinträgen
+Wird beim Anlegen oder Bearbeiten eines Serviceeintrags die Art „TÜV“ gewählt, berechnet Fuhrpark 2.0 das nächste TÜV-Fälligkeitsdatum automatisch 24 Monate nach dem eingetragenen Prüftermin und übernimmt es in die Fahrzeugdaten. Die AU wird nicht separat geführt.

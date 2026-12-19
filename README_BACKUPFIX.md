@@ -1,5 +1,3 @@
-> **Historische Dokumentation:** Diese Datei beschreibt einen früheren Entwicklungs-/Teststand. Für den aktuellen Veröffentlichungsstand gilt `README.md` und `README_VERSION_58.md`.
-
 Fuhrpark-App – Fehlerbehebung verschlüsseltes Backup
 
 Änderung:

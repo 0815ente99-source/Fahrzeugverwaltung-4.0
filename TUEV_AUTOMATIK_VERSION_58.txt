@@ -1,0 +1,7 @@
+Fuhrpark 2.0 – TÜV-Automatik
+
+Beim Service-Typ „TÜV“ wird das nächste TÜV-Datum automatisch 24 Monate nach dem Prüftermin berechnet und in die Fahrzeugdaten übernommen.
+Die AU wird nicht separat gespeichert.
+Der Serviceeintrag bleibt in der Historie erhalten.
+
+Nach dem Upload auf GitHub Pages die App vollständig neu laden. Auf iPhone ggf. die bestehende PWA schließen und erneut öffnen.
