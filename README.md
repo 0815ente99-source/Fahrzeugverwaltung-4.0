@@ -69,5 +69,22 @@ Wichtig: Die JavaScript-Syntax wurde geprüft. Ein vollständiger Live-Test mit 
 - Aktivität in anderen geöffneten App-Tabs wird über den gemeinsamen Browser-Speicher berücksichtigt.
 - Die automatische Abmeldung widerruft nicht die Sitzungen anderer Geräte; sie meldet nur diesen Browser lokal ab.
 
-## TÜV-Datum bei Serviceeinträgen
-Wird beim Anlegen oder Bearbeiten eines Serviceeintrags die Art „TÜV“ gewählt, berechnet Fuhrpark 2.0 das nächste TÜV-Fälligkeitsdatum automatisch 24 Monate nach dem eingetragenen Prüftermin und übernimmt es in die Fahrzeugdaten. Die AU wird nicht separat geführt.
+
+## Version 59 – schnellere lokale Speicherung
+
+Änderungen an Fahrzeugen, Services und weiteren Fuhrparkdaten werden zunächst lokal in
+IndexedDB zwischengespeichert. Die App wartet dadurch bei normalen Speichervorgängen
+nicht mehr auf den vollständigen Upload des Fuhrparkbestands.
+
+- Automatischer Cloud-Abgleich nach kurzer Verzögerung (ca. 3,5 Sekunden).
+- Bei Offline-Phasen bleiben ausstehende Änderungen lokal erhalten.
+- Nach Wiederherstellung der Verbindung sowie beim erneuten Öffnen der App wird
+  die Übertragung erneut versucht.
+- Nach bestätigter Cloud-Übertragung wird der erledigte lokale Zwischenauftrag entfernt.
+- Die lokale Zwischenablage und Warteschlange werden durch die vorhandene Notfalllöschung
+  mit entfernt.
+
+**Hinweis:** Anmeldung und Prüfung der zentralen Notfallsperre benötigen weiterhin
+eine Internetverbindung. Version 59 bietet daher keine vollständige Offline-Anmeldung
+oder Offline-Neustartfunktion. Die lokale Zwischenspeicherung dient dazu, Änderungen
+während einer aktiven Sitzung schnell und ausfallsicher vorzumerken.

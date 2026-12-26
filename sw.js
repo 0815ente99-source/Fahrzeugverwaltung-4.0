@@ -1,4 +1,4 @@
-const CACHE='fuhrpark-cloud-test-v58-tuv-auto';
+const CACHE='fuhrpark-cloud-test-v59-offline-queue';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./apple-touch-icon-v58.png','./icon-192-v58-iosfix.png','./icon-512-v58-iosfix.png','./favicon-v58.png'];
 
 self.addEventListener('install',event=>{
