@@ -1,28 +1,26 @@
-# Fuhrpark 2.0 – Version 58
+# Fuhrpark 2.0 – Version 59
 
-Änderungen gegenüber Version 57:
-- App-Name in PWA-Manifest und Browser-/iOS-Titel auf „Fuhrpark 2.0“ geändert.
-- Neues schlichtes, textfreies App-Symbol mit rotem Auto und Satellitensignal.
-- Synchronisationsinfo unter „Info & Einstellungen“ ergänzt.
-- Anzeige unterscheidet Prüfung, Synchronisierung, erfolgreich gespeichert, offline, Fehler und abgemeldet.
-- Zeitstempel des letzten erfolgreichen Cloud-Abgleichs wird lokal auf dem jeweiligen Gerät angezeigt/gespeichert.
+## Neu: lokale Zwischenspeicherung und verzögerte Cloud-Synchronisierung
 
-Unverändert:
-- Supabase-Anmeldung und bestehende 60-Minuten-Abmeldung.
-- Notfallsperre und Cloud-Löschfunktion.
-- Verschlüsseltes manuelles Backup und Import.
-- Bestehende Fahrzeugdatenstruktur und Cloud-Speicherlogik.
+Diese Version basiert auf der TÜV-Automatik-Version 58. Die TÜV-Datumsberechnung bleibt erhalten.
 
+- Jede Änderung wird zuerst dauerhaft in IndexedDB auf dem Gerät gespeichert.
+- Ein Synchronisierungsauftrag mit dem neuesten vollständigen Datenstand wird lokal vorgemerkt.
+- Nach 3,5 Sekunden ohne weitere Änderung startet die Übertragung zu Supabase im Hintergrund.
+- Weitere Änderungen während eines Uploads werden als neuerer Stand erkannt und danach übertragen.
+- Bei fehlender Verbindung oder Uploadfehler bleibt der Auftrag lokal erhalten.
+- Beim nächsten App-Start nach erfolgreicher Anmeldung wird ein vorhandener Auftrag wieder aufgenommen.
+- Nach erfolgreicher Übertragung wird nur der erledigte Synchronisierungsauftrag gelöscht. Der lokale Cache bleibt erhalten.
+- Die zentrale Notfallsperre löscht den lokalen Fuhrpark-Cache und ausstehende Synchronisierungsaufträge.
 
-## Version 59 – lokale Zwischenspeicherung und verzögerter Cloud-Abgleich
+## Wichtige Hinweise
 
-- Speichervorgänge sichern den aktuellen Datenstand zuerst lokal in IndexedDB.
-- Der Cloud-Abgleich beginnt automatisch nach etwa 3,5 Sekunden.
-- Bei Verbindungsfehlern bleibt der Auftrag lokal erhalten und wird später erneut versucht.
-- Nach erfolgreicher Übertragung wird die erledigte lokale Zwischenablage gelöscht.
-- Bei einer weiteren Änderung während eines Uploads wird danach der neueste Stand übertragen.
-- Die Notfalllöschung entfernt auch lokale Arbeitskopie und Synchronisierungswarteschlange.
+- Die Google-Anmeldung und die Prüfung der zentralen Notfallsperre benötigen weiterhin eine Internetverbindung.
+- Die Synchronisierung überträgt weiterhin den vollständigen Fuhrpark-Datenstand als JSON-Datei in den privaten Supabase-Storage. Die Änderung reduziert die Wartezeit beim Speichern in der App, nicht die Datenmenge des Uploads.
+- Die App bestätigt eine Änderung nach erfolgreicher lokaler Speicherung. Der Info-Bereich zeigt an, ob die Cloud-Übertragung noch aussteht oder abgeschlossen ist.
+- Die lokale Zwischenablage ist kein Ersatz für die verschlüsselte externe JSON-Sicherung.
+- Es wird kein Supabase-Schema und keine Edge Function geändert.
 
-Die bestehende Anmeldung, Supabase-Struktur, Datenablage und Notfallsperre bleiben erhalten.
-Eine Offline-Anmeldung bzw. ein App-Neustart ohne Internet wird nicht eingeführt, da die
-Notfallsperre vor dem Laden der Fahrzeugdaten weiterhin online geprüft werden muss.
+## Installation
+
+Alle Dateien aus dem ZIP direkt in das Hauptverzeichnis des GitHub-Repositorys `Fahrzeugverwaltung-4.0` hochladen und vorhandene Dateien ersetzen. Anschließend die GitHub-Pages-Seite neu laden bzw. die installierte PWA aktualisieren.

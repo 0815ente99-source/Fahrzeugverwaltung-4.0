@@ -1,4 +1,4 @@
-const CACHE='fuhrpark-cloud-test-v59-offline-queue';
+const CACHE='fuhrpark-cloud-test-v59-local-sync';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./apple-touch-icon-v58.png','./icon-192-v58-iosfix.png','./icon-512-v58-iosfix.png','./favicon-v58.png'];
 
 self.addEventListener('install',event=>{
@@ -61,6 +61,6 @@ self.addEventListener('notificationclick',event=>{
   }));
 });
 
-// Keine Hintergrundprüfung von Fahrzeugterminen: Fuhrparkdaten werden nicht lokal gespeichert.
-// Periodic background sync is intentionally disabled in Cloud-only mode.
+// Fuhrparkdaten werden lokal zwischengespeichert; die Synchronisierung erfolgt durch die App.
+// Periodic appointment checks remain disabled.
 self.addEventListener('periodicsync',event=>{if(event.tag==='fuhrpark-appointment-check')event.waitUntil(checkStoredAppointments().catch(err=>console.warn('Fuhrpark-Hintergrundprüfung fehlgeschlagen',err)));});

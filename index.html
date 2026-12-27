@@ -692,6 +692,10 @@ let cloudSyncEnabled = false;
 let cloudStartupFinished = false;
 // Cloud-Schreibvorgänge serialisieren, damit ältere Uploads keinen neueren Import überschreiben.
 let cloudWriteQueue = Promise.resolve();
+let cloudSyncTimer=null;
+let cloudSyncRunning=false;
+const LOCAL_CACHE_KEY='fuhrpark_local_cache_v59';
+const PENDING_SYNC_KEY='fuhrpark_pending_sync_v59';
 
 const CLOUD_SYNC_TIME_KEY='fuhrpark_cloud_last_sync_v58';
 let cloudSyncState='checking';
@@ -716,6 +720,7 @@ function setCloudSyncState(state,detail='',successfulAt=0){
   const labels={
     checking:['Status wird geprüft …','Prüfung'],
     syncing:['Änderungen werden übertragen …','Synchronisierung'],
+    pending:['Änderungen lokal gesichert – Übertragung ausstehend','Ausstehend'],
     synced:['Mit der Cloud synchronisiert','Verbunden'],
     offline:['Keine Internetverbindung','Offline'],
     error:['Synchronisierung fehlgeschlagen','Fehler'],
@@ -731,9 +736,50 @@ function setCloudSyncState(state,detail='',successfulAt=0){
   if(last)last.textContent='Letzter erfolgreicher Abgleich: '+formatCloudSyncTime(cloudLastSyncAt);
   if(info)info.textContent=cloudSyncDetailText;
 }
-window.addEventListener('online',()=>{if(cloudSyncEnabled&&cloudUser){setCloudSyncState('syncing','Internetverbindung wieder verfügbar. Gespeicherte Änderungen werden übertragen.');flushLocalCloudQueue();}});
-window.addEventListener('offline',()=>{if(cloudSyncEnabled&&cloudUser)setCloudSyncState('offline','Gerät ist offline. Änderungen bleiben sicher lokal vorgemerkt.');});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudSyncEnabled&&cloudUser&&navigator.onLine)flushLocalCloudQueue();});
+window.addEventListener('online',()=>{if(cloudSyncEnabled&&cloudUser)setCloudSyncState('synced','Internetverbindung wieder verfügbar.');});
+window.addEventListener('offline',()=>setCloudSyncState('offline','Gerät ist offline. Änderungen können derzeit nicht übertragen werden.'));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudSyncEnabled&&cloudUser&&navigator.onLine)setCloudSyncState('synced','Cloud-Verbindung ist angemeldet. Der letzte erfolgreiche Abgleich ist unten angegeben.');});
+
+
+async function persistLocalSnapshot(value){
+  const snapshot=JSON.parse(JSON.stringify(value));
+  await idbPutKey(LOCAL_CACHE_KEY,snapshot);
+  await idbPutKey(PENDING_SYNC_KEY,{userId:cloudUser?.id||'',payload:snapshot,queuedAt:Date.now()});
+}
+function scheduleCloudSync(delay=3500){
+  if(cloudSyncTimer)clearTimeout(cloudSyncTimer);
+  if(!cloudSyncEnabled||!cloudUser)return;
+  if(!navigator.onLine){setCloudSyncState('pending','Änderungen sind lokal gesichert und warten auf eine Internetverbindung.');return;}
+  setCloudSyncState('pending','Änderungen sind lokal gesichert. Die Cloud-Übertragung startet automatisch.');
+  cloudSyncTimer=setTimeout(()=>flushPendingCloudSync(),delay);
+}
+async function flushPendingCloudSync(){
+  if(cloudSyncRunning||!cloudSyncEnabled||!cloudUser||!navigator.onLine)return;
+  cloudSyncRunning=true;
+  try{
+    const pending=await idbGetKey(PENDING_SYNC_KEY);
+    if(!pending||!pending.payload||pending.userId!==cloudUser.id){
+      setCloudSyncState('synced','Alle Änderungen wurden erfolgreich in der Cloud gespeichert.',cloudLastSyncAt||0);
+      return;
+    }
+    setCloudSyncState('syncing','Lokal gespeicherte Änderungen werden in die Cloud übertragen.');
+    await cloudWritePayload(cloudUser.id,pending.payload);
+    const latest=await idbGetKey(PENDING_SYNC_KEY);
+    if(latest && latest.queuedAt===pending.queuedAt){
+      await idbDeleteKey(PENDING_SYNC_KEY);
+      setCloudSyncState('synced','Alle Änderungen wurden erfolgreich in der Cloud gespeichert.',Date.now());
+    }else{
+      setCloudSyncState('pending','Neuere Änderungen warten auf die nächste Übertragung.');
+      scheduleCloudSync(500);
+    }
+  }catch(error){
+    console.error('Hintergrund-Synchronisierung fehlgeschlagen:',error);
+    setCloudSyncState(navigator.onLine?'error':'pending','Änderungen bleiben lokal gespeichert. Erneuter Versuch folgt bei nächster Gelegenheit: '+(error?.message||'Übertragungsfehler'));
+    if(navigator.onLine)scheduleCloudSync(15000);
+  }finally{cloudSyncRunning=false;}
+}
+window.addEventListener('online',()=>{if(cloudSyncEnabled&&cloudUser)scheduleCloudSync(500);});
+window.addEventListener('pagehide',()=>{if(cloudSyncEnabled&&cloudUser&&navigator.onLine)flushPendingCloudSync();});
 
 function cloudAuthMessage(message, isError=false) {
   const el=document.getElementById('cloudAuthMessage');
@@ -849,9 +895,10 @@ function showEmergencyLocked(message) {
 }
 
 async function clearLocalFuhrparkForEmergency() {
-  // Entfernt nur den Fuhrpark-Datensatz und die alten Fuhrpark-LocalStorage-Einträge.
-  // Andere Browser-Einstellungen und der Backup-Ordnergriff bleiben erhalten.
+  // Entfernt Fuhrpark-Cache und ausstehende Uploads; Browser-Einstellungen bleiben erhalten.
   await clearLegacyUserData();
+  await idbDeleteKey(LOCAL_CACHE_KEY);
+  await idbDeleteKey(PENDING_SYNC_KEY);
   db={vehicles:[]};
   current=null;
 }
@@ -959,8 +1006,6 @@ async function cloudFinishApp() {
   if(('Notification' in window)&&Notification.permission==='granted')registerBackgroundAppointmentCheck();
   syncNotificationButton();
   render();
-  requestPersistentStorage();
-  if(cloudSyncEnabled&&cloudUser&&navigator.onLine)flushLocalCloudQueue();
   if(!appIsLocked){document.getElementById('appLock').classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}
   else{document.getElementById('appLock').classList.remove('hidden');}
   requestAnimationFrame(()=>{document.body.classList.remove('booting');if(!appIsLocked)animatePage('home');});
@@ -1001,20 +1046,18 @@ async function cloudStart() {
     cloudUser=session.user;
     // Fail-closed: Ohne erfolgreiche Statusprüfung werden keine Fahrzeugdaten geladen.
     if(await checkEmergencyStatusBeforeLoading())return;
-    const pendingLocal=await idbReadKey(LOCAL_PENDING_SYNC_KEY);
     const cloudPayload=await cloudReadPayload(cloudUser.id);
     if(cloudPayload) {
-      if(pendingLocal&&pendingLocal.userId===cloudUser.id){
+      db=normalizeDB(cloudPayload);
+      cloudSyncEnabled=true;
+      const pendingLocal=await idbGetKey(PENDING_SYNC_KEY);
+      if(pendingLocal?.payload && pendingLocal.userId===cloudUser.id){
         db=normalizeDB(pendingLocal.payload);
-        cloudSyncEnabled=true;
-        setCloudSyncState('syncing','Noch nicht übertragene lokale Änderungen gefunden. Sie werden jetzt synchronisiert.');
-        flushLocalCloudQueue();
+        setCloudSyncState('pending','Noch nicht übertragene lokale Änderungen wurden wiederhergestellt.');
       }else{
-        db=normalizeDB(cloudPayload);
-        cloudSyncEnabled=true;
         setCloudSyncState('synced','Cloud-Daten erfolgreich geladen.',Date.now());
-        try{await clearLegacyUserData();}catch(cleanError){console.warn('Alte lokale Fuhrpark-Kopie konnte nicht vollständig entfernt werden:',cleanError);alert('Deine Fuhrparkdaten sind in der Cloud geladen. Eine alte lokale Kopie konnte jedoch nicht vollständig entfernt werden. Bitte prüfe die Website-Daten dieses Browsers.');}
       }
+      try{await clearLegacyUserData();}catch(cleanError){console.warn('Alte lokale Fuhrpark-Kopie konnte nicht vollständig entfernt werden:',cleanError);alert('Deine Fuhrparkdaten sind in der Cloud geladen. Eine alte lokale Kopie konnte jedoch nicht vollständig entfernt werden. Bitte prüfe die Website-Daten dieses Browsers.');}
     } else {
       // Einmalige, ausdrücklich bestätigte Übernahme vorhandener Browserdaten.
       cloudSyncEnabled=false;
@@ -1029,6 +1072,10 @@ async function cloudStart() {
       try{await clearLegacyUserData();}catch(cleanError){console.warn('Alte lokale Fuhrpark-Kopie konnte nicht vollständig entfernt werden:',cleanError);alert('Deine Daten wurden in die Cloud übernommen. Eine alte lokale Kopie konnte jedoch nicht vollständig entfernt werden. Bitte prüfe die Website-Daten dieses Browsers.');}
     }
     await cloudFinishApp();
+    if(cloudSyncEnabled&&cloudUser){
+      const pendingAtStartup=await idbGetKey(PENDING_SYNC_KEY);
+      if(pendingAtStartup?.payload && pendingAtStartup.userId===cloudUser.id)scheduleCloudSync(1200);
+    }
   } catch(e) {
     console.error('Cloud-Start fehlgeschlagen:',e);
     cloudSyncEnabled=false;
@@ -1178,62 +1225,11 @@ function openAppDB(){
   });
 }
 async function idbGet(){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get('fuhrpark');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
-const LOCAL_WORKING_COPY_KEY='fuhrpark_local_working_copy_v59';
-const LOCAL_PENDING_SYNC_KEY='fuhrpark_local_pending_sync_v59';
-let localSyncTimer=null;
-let localSyncRunning=false;
-function idbReadKey(key){
-  return openAppDB().then(d=>new Promise((resolve,reject)=>{
-    const tx=d.transaction(IDB_STORE,'readonly'),r=tx.objectStore(IDB_STORE).get(key);
-    r.onsuccess=()=>resolve(r.result??null);r.onerror=()=>reject(r.error);
-    tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};
-  }));
-}
-function idbWriteKeys(entries){
-  return openAppDB().then(d=>new Promise((resolve,reject)=>{
-    const tx=d.transaction(IDB_STORE,'readwrite'),store=tx.objectStore(IDB_STORE);
-    for(const [key,value] of entries){if(value===undefined)store.delete(key);else store.put(value,key);}
-    tx.oncomplete=()=>{d.close();resolve(true);};
-    tx.onerror=()=>{d.close();reject(tx.error||new Error('Lokale Zwischenspeicherung fehlgeschlagen.'));};
-    tx.onabort=()=>{d.close();reject(tx.error||new Error('Lokale Zwischenspeicherung abgebrochen.'));};
-  }));
-}
-async function scheduleLocalCloudSync(){
-  if(localSyncTimer)clearTimeout(localSyncTimer);
-  localSyncTimer=setTimeout(()=>{localSyncTimer=null;flushLocalCloudQueue();},3500);
-}
-async function flushLocalCloudQueue(){
-  if(localSyncRunning||!cloudSyncEnabled||!cloudUser)return;
-  if(!navigator.onLine){setCloudSyncState('offline','Änderungen sind lokal gesichert und warten auf eine Internetverbindung.');return;}
-  localSyncRunning=true;
-  try{
-    while(cloudSyncEnabled&&cloudUser&&navigator.onLine){
-      const pending=await idbReadKey(LOCAL_PENDING_SYNC_KEY);
-      if(!pending||pending.userId!==cloudUser.id)break;
-      setCloudSyncState('syncing','Lokale Änderungen werden im Hintergrund zur Cloud übertragen.');
-      await cloudWritePayload(cloudUser.id,pending.payload);
-      const latest=await idbReadKey(LOCAL_PENDING_SYNC_KEY);
-      if(latest&&latest.revision===pending.revision){
-        await idbWriteKeys([[LOCAL_PENDING_SYNC_KEY,undefined],[LOCAL_WORKING_COPY_KEY,undefined]]);
-        setCloudSyncState('synced','Alle Änderungen wurden erfolgreich in der Cloud gespeichert.',Date.now());
-      }
-      // Wurde während des Uploads weitergearbeitet, wird direkt der neueste Stand übertragen.
-    }
-    const remaining=await idbReadKey(LOCAL_PENDING_SYNC_KEY);
-    if(!remaining)setCloudSyncState('synced','Alle Änderungen sind mit der Cloud abgeglichen.');
-  }catch(error){
-    setCloudSyncState(navigator.onLine?'error':'offline',(error?.message||'Übertragung fehlgeschlagen.')+' Die lokale Änderung bleibt erhalten und wird erneut versucht.');
-    if(navigator.onLine)setTimeout(()=>flushLocalCloudQueue(),15000);
-  }finally{localSyncRunning=false;}
-}
 async function idbPut(value){
-  if(!cloudSyncEnabled||!cloudUser)throw new Error('Keine aktive Cloud-Sitzung. Änderung wurde nicht gespeichert.');
-  const snapshot=JSON.parse(JSON.stringify(value));
-  const pending={userId:cloudUser.id,revision:(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random()),createdAt:Date.now(),payload:snapshot};
-  // Erst lokal dauerhaft sichern; erst danach darf die Oberfläche den Speichervorgang als erfolgreich behandeln.
-  await idbWriteKeys([[LOCAL_WORKING_COPY_KEY,snapshot],[LOCAL_PENDING_SYNC_KEY,pending]]);
-  setCloudSyncState('syncing','Änderung lokal gesichert. Cloud-Abgleich folgt automatisch im Hintergrund.');
-  scheduleLocalCloudSync();
+  // Sofort lokal sichern; Cloud-Upload läuft zeitversetzt und blockiert die Bedienung nicht.
+  if(!cloudSyncEnabled || !cloudUser)throw new Error('Keine aktive Cloud-Anmeldung. Die Änderung kann nicht sicher vorgemerkt werden.');
+  await persistLocalSnapshot(value);
+  scheduleCloudSync(3500);
   return true;
 }
 function normalizeDB(value){if(!value||!Array.isArray(value.vehicles))value={vehicles:[]};value.vehicles.forEach(v=>{if(!v.type)v.type='car';if(v.kba==null)v.kba='';if(!Array.isArray(v.repairs))v.repairs=[];if(!Array.isArray(v.photos))v.photos=[];if(!Array.isArray(v.documents))v.documents=[];if(!Array.isArray(v.reminders))v.reminders=[];if(!Array.isArray(v.kmHistory))v.kmHistory=[];if(!Array.isArray(v.fuelLogs))v.fuelLogs=[];if(!Array.isArray(v.tires))v.tires=[];if(!Array.isArray(v.history))v.history=[];if(!v.createdAt)v.createdAt=v.updatedAt||'';});return value;}
@@ -1258,8 +1254,6 @@ async function clearLegacyUserData(){
   await new Promise((resolve,reject)=>{
     const tx=d.transaction(IDB_STORE,'readwrite');
     tx.objectStore(IDB_STORE).delete('fuhrpark');
-    tx.objectStore(IDB_STORE).delete(LOCAL_WORKING_COPY_KEY);
-    tx.objectStore(IDB_STORE).delete(LOCAL_PENDING_SYNC_KEY);
     tx.oncomplete=()=>{d.close();resolve(true);};
     tx.onerror=()=>{d.close();reject(tx.error||new Error('Alter IndexedDB-Datensatz konnte nicht entfernt werden.'));};
     tx.onabort=()=>{d.close();reject(tx.error||new Error('Entfernen des alten IndexedDB-Datensatzes abgebrochen.'));};
@@ -1272,7 +1266,7 @@ async function save(){
     if(current && db.vehicles.some(v=>v.id===current.id)) current.updatedAt=new Date().toISOString();
     await idbPut(db);return true;
   }
-  catch(e){alert('Die Änderung konnte nicht lokal gesichert werden. Bitte Speicherplatz oder Browserdaten prüfen; die Änderung ist möglicherweise nicht gespeichert.');console.error(e);return false;}
+  catch(e){alert('Lokales Speichern fehlgeschlagen. Die Änderung konnte nicht sicher vorgemerkt werden. Bitte Speicherplatz prüfen und erneut versuchen.');console.error(e);return false;}
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
 function euro(n){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(Number(n||0));}
@@ -1954,9 +1948,10 @@ async function saveVehicle(){
 function addRepair(){
   const v=current;
   document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">Service / Reparatur</div>
-  <label>Datum</label><input id="r_date" type="date" value="${localDateKey()}">
+  <label>Datum</label><input id="r_date" type="date" value="${localDateKey()}" onchange="updateTuvPreview()">
   <label>Kilometerstand</label><input id="r_km" inputmode="numeric" value="${esc(v.km)}">
   <label>Art</label><select id="r_type" onchange="toggleServiceFields()"><option>Service</option><option>Ölwechsel</option><option>Filterwechsel</option><option>Inspektion</option><option>Reparatur</option><option>Reifen</option><option>TÜV</option><option>Unfall</option><option>Sonstiges</option></select>
+  <div id="tuvDuePreview" class="muted hidden">Neues TÜV-Fälligkeitsdatum: <b id="r_tuvDueText"></b> (24 Monate nach dem Prüftermin)</div>
   <div id="oilFields" class="hidden"><label>Ölmenge (Liter)</label><input id="r_oilAmount" inputmode="decimal" placeholder="z. B. 4,5"><label>Ölsorte / Viskosität / Freigabe</label><input id="r_oilType" placeholder="z. B. 5W-30"><label class="entry-form-check"><input type="checkbox" id="r_filterOil"> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer (optional)</label><input id="r_oilFilter" placeholder="Hersteller und Teilenummer"></div>
   <div id="filterFields" class="hidden"><label>Filter auswählen (Mehrfachauswahl möglich)</label><label class="entry-form-check"><input type="checkbox" id="r_filterAir"> Luftfilter</label><label class="entry-form-check"><input type="checkbox" id="r_filterCabin"> Innenraumfilter</label><label class="entry-form-check"><input type="checkbox" id="r_filterFuel"> Kraftstofffilter</label><label>Filter-Teilenummern / Hersteller (optional)</label><input id="r_filterParts" placeholder="z. B. Luftfilter: …"></div>
   <label>Wiederholung nach Kilometern (optional)</label><input id="r_repeatKm" inputmode="numeric" placeholder="z. B. 15000">
@@ -1968,19 +1963,40 @@ function addRepair(){
   <button onclick="saveRepair()">Speichern</button> <button class="secondary" onclick="renderDetail()">Abbrechen</button></div>`;
   toggleServiceFields();
 }
+function calculateTuvDueDate(serviceDate){
+  if(!serviceDate)return '';
+  const d=new Date(serviceDate+'T12:00:00');
+  if(Number.isNaN(d.getTime()))return '';
+  const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+24);
+  d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+  return localDateKey(d);
+}
+function updateTuvPreview(){
+  const isTuv=document.getElementById('r_type')?.value==='TÜV';
+  const due=calculateTuvDueDate(document.getElementById('r_date')?.value||'');
+  const box=document.getElementById('tuvDuePreview'),text=document.getElementById('r_tuvDueText');
+  if(box)box.classList.toggle('hidden',!isTuv);
+  if(text)text.textContent=due?formatDateDE(due):'Bitte Prüftermin auswählen';
+}
+function applyLatestTuvDate(v){
+  const latest=(v.repairs||[]).filter(r=>r.type==='TÜV'&&r.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+  if(latest){latest.tuvDueDate=latest.tuvDueDate||calculateTuvDueDate(latest.date);v.tuv=latest.tuvDueDate;}
+}
 function toggleServiceFields(){
   const type=document.getElementById('r_type')?.value;
   document.getElementById('oilFields')?.classList.toggle('hidden',type!=='Ölwechsel');
   document.getElementById('filterFields')?.classList.toggle('hidden',type!=='Filterwechsel');
+  updateTuvPreview();
 }
 async function saveRepair(){
   const v=current;
   v.repairs=v.repairs||[];
   const type=document.getElementById('r_type').value;
-  const entry={date:document.getElementById('r_date').value,km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,repeatKm:document.getElementById('r_repeatKm').value,repeatMonths:document.getElementById('r_repeatMonths').value,oilAmount:type==='Ölwechsel'?document.getElementById('r_oilAmount').value:'',oilType:type==='Ölwechsel'?document.getElementById('r_oilType').value:'',oilFilter:type==='Ölwechsel'?document.getElementById('r_oilFilter').value:'',oilFilterChanged:type==='Ölwechsel'&&!!document.getElementById('r_filterOil')?.checked,filters:type==='Filterwechsel'?['Luftfilter','Innenraumfilter','Kraftstofffilter'].filter((x,i)=>document.getElementById(['r_filterAir','r_filterCabin','r_filterFuel'][i])?.checked):[],filterParts:type==='Filterwechsel'?document.getElementById('r_filterParts').value:''};
+  const entry={date:document.getElementById('r_date').value,tuvDueDate:type==='TÜV'?calculateTuvDueDate(document.getElementById('r_date').value):'',km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,repeatKm:document.getElementById('r_repeatKm').value,repeatMonths:document.getElementById('r_repeatMonths').value,oilAmount:type==='Ölwechsel'?document.getElementById('r_oilAmount').value:'',oilType:type==='Ölwechsel'?document.getElementById('r_oilType').value:'',oilFilter:type==='Ölwechsel'?document.getElementById('r_oilFilter').value:'',oilFilterChanged:type==='Ölwechsel'&&!!document.getElementById('r_filterOil')?.checked,filters:type==='Filterwechsel'?['Luftfilter','Innenraumfilter','Kraftstofffilter'].filter((x,i)=>document.getElementById(['r_filterAir','r_filterCabin','r_filterFuel'][i])?.checked):[],filterParts:type==='Filterwechsel'?document.getElementById('r_filterParts').value:''};
   v.repairs.push(entry);
   const oldKm=num(v.km);v.km=document.getElementById('r_km').value;if(num(v.km)!==oldKm)v.kmReferenceDate=entry.date||localDateKey();
   if(num(v.km)>0&&num(v.km)!==oldKm){v.kmHistory=v.kmHistory||[];v.kmHistory.push({date:entry.date,km:String(v.km),note:'Bei Service/Reparatur erfasst'});}
+  if(type==='TÜV'&&entry.tuvDueDate)v.tuv=entry.tuvDueDate;
   logHistory('Service/Reparatur hinzugefügt',`${entry.type} · ${entry.date} · ${euro(entry.cost)}`);
   syncAutomaticServiceAppointments();
   if(await save())renderDetail();
@@ -1989,20 +2005,23 @@ function editRepair(index){
   const v=current, r=(v.repairs||[])[index];
   if(!r)return;
   document.getElementById('detailContent').innerHTML=`<div class="panel"><div class="title">Service / Reparatur bearbeiten</div>
-  <label>Datum</label><input id="r_date" type="date" value="${esc(r.date||'')}">
+  <label>Datum</label><input id="r_date" type="date" value="${esc(r.date||'')}" onchange="updateTuvPreview()">
   <label>Kilometerstand</label><input id="r_km" inputmode="numeric" value="${esc(r.km??v.km??'')}">
-  <label>Art</label><select id="r_type">${['Service','Ölwechsel','Filterwechsel','Inspektion','Reparatur','Reifen','TÜV','Unfall','Sonstiges'].map(x=>`<option ${r.type===x?'selected':''}>${x}</option>`).join('')}</select><label>Ölmenge (Liter)</label><input id="r_oilAmount" value="${esc(r.oilAmount||'')}"><label>Ölsorte / Viskosität</label><input id="r_oilType" value="${esc(r.oilType||'')}"><label class="entry-form-check"><input type="checkbox" id="r_oilFilterChanged" ${r.oilFilterChanged?'checked':''}> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer</label><input id="r_oilFilter" value="${esc(r.oilFilter||'')}"><label>Filterarten (Komma getrennt, ohne Ölfilter)</label><input id="r_filters" value="${esc((r.filters||[]).join(', '))}"><label>Filter-Teilenummern / Hersteller</label><input id="r_filterParts" value="${esc(r.filterParts||'')}"><label>Wiederholung nach Kilometern</label><input id="r_repeatKm" value="${esc(r.repeatKm||'')}" inputmode="numeric"><label>Wiederholung nach Monaten</label><select id="r_repeatMonths">${[0,3,6,12,18,24,36].map(n=>`<option value="${n}" ${Number(r.repeatMonths||0)===n?'selected':''}>${n===0?'Kein Zeitintervall':n+' Monate'}</option>`).join('')}</select>
+  <label>Art</label><select id="r_type" onchange="toggleServiceFields()">${['Service','Ölwechsel','Filterwechsel','Inspektion','Reparatur','Reifen','TÜV','Unfall','Sonstiges'].map(x=>`<option ${r.type===x?'selected':''}>${x}</option>`).join('')}</select><div id="tuvDuePreview" class="muted hidden">Neues TÜV-Fälligkeitsdatum: <b id="r_tuvDueText"></b> (24 Monate nach dem Prüftermin)</div><label>Ölmenge (Liter)</label><input id="r_oilAmount" value="${esc(r.oilAmount||'')}"><label>Ölsorte / Viskosität</label><input id="r_oilType" value="${esc(r.oilType||'')}"><label class="entry-form-check"><input type="checkbox" id="r_oilFilterChanged" ${r.oilFilterChanged?'checked':''}> Ölfilter erneuert</label><label>Ölfilter – Art / Teilenummer</label><input id="r_oilFilter" value="${esc(r.oilFilter||'')}"><label>Filterarten (Komma getrennt, ohne Ölfilter)</label><input id="r_filters" value="${esc((r.filters||[]).join(', '))}"><label>Filter-Teilenummern / Hersteller</label><input id="r_filterParts" value="${esc(r.filterParts||'')}"><label>Wiederholung nach Kilometern</label><input id="r_repeatKm" value="${esc(r.repeatKm||'')}" inputmode="numeric"><label>Wiederholung nach Monaten</label><select id="r_repeatMonths">${[0,3,6,12,18,24,36].map(n=>`<option value="${n}" ${Number(r.repeatMonths||0)===n?'selected':''}>${n===0?'Kein Zeitintervall':n+' Monate'}</option>`).join('')}</select>
   <label>Was wurde gemacht?</label><textarea id="r_note" rows="4">${esc(r.note||'')}</textarea>
   <label>Werkstatt</label><input id="r_workshop" value="${esc(r.workshop||'')}">
   <label>Kosten brutto (€)</label><input id="r_cost" inputmode="decimal" value="${esc(r.cost??'')}">
   <button onclick="updateRepair(${index})">Speichern</button> <button class="secondary" onclick="renderDetail()">Abbrechen</button></div>`;
+  toggleServiceFields();
 }
 async function updateRepair(index){
   const v=current;
   if(!v?.repairs?.[index])return;
   const before=v.repairs[index];
   const type=document.getElementById('r_type').value;
-  v.repairs[index]={...before,date:document.getElementById('r_date').value,km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,oilAmount:document.getElementById('r_oilAmount')?.value||'',oilType:document.getElementById('r_oilType')?.value||'',oilFilter:document.getElementById('r_oilFilter')?.value||'',oilFilterChanged:!!document.getElementById('r_oilFilterChanged')?.checked,filters:(document.getElementById('r_filters')?.value||'').split(',').map(x=>x.trim()).filter(x=>x&&x!=='Ölfilter'),filterParts:document.getElementById('r_filterParts')?.value||'',repeatKm:document.getElementById('r_repeatKm')?.value||'',repeatMonths:document.getElementById('r_repeatMonths')?.value||'0'};
+  const updatedDate=document.getElementById('r_date').value;
+  v.repairs[index]={...before,date:updatedDate,tuvDueDate:type==='TÜV'?calculateTuvDueDate(updatedDate):'',km:document.getElementById('r_km').value,type,note:document.getElementById('r_note').value,workshop:document.getElementById('r_workshop').value,cost:document.getElementById('r_cost').value,oilAmount:document.getElementById('r_oilAmount')?.value||'',oilType:document.getElementById('r_oilType')?.value||'',oilFilter:document.getElementById('r_oilFilter')?.value||'',oilFilterChanged:!!document.getElementById('r_oilFilterChanged')?.checked,filters:(document.getElementById('r_filters')?.value||'').split(',').map(x=>x.trim()).filter(x=>x&&x!=='Ölfilter'),filterParts:document.getElementById('r_filterParts')?.value||'',repeatKm:document.getElementById('r_repeatKm')?.value||'',repeatMonths:document.getElementById('r_repeatMonths')?.value||'0'};
+  applyLatestTuvDate(v);
   v.km=document.getElementById('r_km').value;v.kmReferenceDate=localDateKey();logHistory('Service/Reparatur bearbeitet',`${before.type||'Eintrag'} · ${v.repairs[index].date}`);
   syncAutomaticServiceAppointments();
   if(await save())renderDetail();
@@ -2280,7 +2299,7 @@ function formatBytes(n){
   return (n/1024/1024).toFixed(1)+' MB';
 }
 async function showStorageInfo(){
-  alert("Fahrzeugdaten, Fotos, Dokumente, Wartungen und alle weiteren Fuhrpark-Inhalte werden dauerhaft in deinem privaten Supabase-Cloudspeicher gespeichert. Die App hält diese Daten nur während der Nutzung im Arbeitsspeicher und legt keine neue dauerhafte lokale Fuhrpark-Kopie an.\n\nApp-Dateien, Cache, Google-Anmeldesitzung und technische Einstellungen dürfen weiterhin lokal gespeichert werden.\n\nDie Schaltfläche „Sichern“ erstellt zusätzlich eine verschlüsselte JSON-Datei. Bitte bewahre diese Sicherung getrennt von der App auf.");
+  alert("Fahrzeugdaten, Fotos, Dokumente, Wartungen und alle weiteren Fuhrpark-Inhalte werden mit deinem privaten Supabase-Cloudspeicher synchronisiert. Damit die App auch bei langsamer Verbindung flüssig bleibt, speichert sie Änderungen zunächst lokal in einer geschützten IndexedDB-Zwischenablage. Ausstehende Änderungen werden automatisch im Hintergrund übertragen und erst nach erfolgreicher Cloud-Speicherung aus der Übertragungswarteschlange entfernt. Die lokale Arbeitskopie bleibt als Cache erhalten; sie ersetzt keine separate verschlüsselte Sicherungsdatei.\n\nDie Notfallsperre löscht auch den lokalen Fuhrpark-Cache und alle ausstehenden Synchronisierungsaufträge.\n\nDie Schaltfläche „Sichern“ erstellt zusätzlich eine verschlüsselte JSON-Datei. Bitte bewahre diese Sicherung getrennt von der App auf.");
 }
 async function importBackup(input){
   const file=input.files[0];
@@ -2333,6 +2352,7 @@ async function deleteVehicle(){
 const BACKUP_FOLDER_KEY='fuhrpark_backup_directory_handle_v1';
 async function idbGetKey(key){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();tx.onerror=()=>{d.close();reject(tx.error);};});}
 async function idbPutKey(key,value){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(value,key);tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Speichern fehlgeschlagen.'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Speichern abgebrochen.'));};});}
+async function idbDeleteKey(key){const d=await openAppDB();return new Promise((resolve,reject)=>{const tx=d.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).delete(key);tx.oncomplete=()=>{d.close();resolve(true);};tx.onerror=()=>{d.close();reject(tx.error||new Error('Lokaler Eintrag konnte nicht gelöscht werden.'));};tx.onabort=()=>{d.close();reject(tx.error||new Error('Löschvorgang abgebrochen.'));};});}
 async function chooseBackupFolder(){
   if(!window.isSecureContext){
     alert('Die Ordnerauswahl benötigt HTTPS oder einen anderen sicheren Browserkontext. Die verschlüsselte Sicherung kann weiterhin heruntergeladen werden.');

@@ -12,3 +12,10 @@ Unverändert:
 - Notfallsperre und Cloud-Löschfunktion.
 - Verschlüsseltes manuelles Backup und Import.
 - Bestehende Fahrzeugdatenstruktur und Cloud-Speicherlogik.
+
+## Ergänzung – automatische TÜV-Fälligkeit
+- Beim Anlegen eines Serviceeintrags vom Typ „TÜV“ wird das nächste TÜV-Datum automatisch auf 24 Monate nach dem Prüftermin gesetzt.
+- Das berechnete Datum wird vor dem Speichern im Formular angezeigt.
+- Die Fahrzeug-Stammdaten (`TÜV bis`) werden beim Speichern und Bearbeiten eines TÜV-Eintrags aktualisiert.
+- Wird ein älterer TÜV-Eintrag bearbeitet oder gelöscht, wird das Datum anhand des neuesten verbleibenden TÜV-Serviceeintrags neu bestimmt.
+- Die AU bleibt Bestandteil der TÜV-Prüfung; es wird kein separates AU-Datum angelegt.
